@@ -1,0 +1,26 @@
+!.env.example
+/certs/
+Frontend/public/frontend.zip
+
+# --- Secrets and personal data: never commit ---
+.env
+**/.env
+**/.env.*
+!**/.env.example
+# Holds the database connection string and keys; keep real values in user secrets / env vars.
+backend/appsettings.json
+# Database dumps and backups (real people's data)
+*.sql
+!database/create_staging.sql
+!database/production_migration.sql
+database/backups/
+# Private uploads: payment screenshots, QR codes, chat attachments
+backend/App_Data/
+backend/wwwroot/uploads/
+
+# Build output and dependencies
+node_modules/
+**/bin/
+**/obj/
+dist/
+.claude/settings.local.json

@@ -1,0 +1,1514 @@
+{
+  "info": {
+    "name": "KiniEduHub \u2013 Public Enrollment & UPI Payments",
+    "description": "Run top to bottom. Public requests need no login; they use the per-enrollment X-Enrollment-Token saved by 'Create enrollment'. Organization requests need {{orgJwt}} (run 'Organization login'). The password-setup token arrives only by email: paste it into {{setupToken}}. Never use production credentials here.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:5000"
+    },
+    {
+      "key": "courseId",
+      "value": "25"
+    },
+    {
+      "key": "batchId",
+      "value": ""
+    },
+    {
+      "key": "orgEmail",
+      "value": ""
+    },
+    {
+      "key": "orgPassword",
+      "value": ""
+    },
+    {
+      "key": "studentEmail",
+      "value": "student@example.com"
+    },
+    {
+      "key": "studentPassword",
+      "value": ""
+    },
+    {
+      "key": "orgJwt",
+      "value": ""
+    },
+    {
+      "key": "studentJwt",
+      "value": ""
+    },
+    {
+      "key": "enrollmentId",
+      "value": ""
+    },
+    {
+      "key": "enrollmentToken",
+      "value": ""
+    },
+    {
+      "key": "paymentId",
+      "value": ""
+    },
+    {
+      "key": "setupToken",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "0. Auth",
+      "item": [
+        {
+          "name": "Organization login",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "ngrok-skip-browser-warning",
+                "value": "true"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/organization/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "organization",
+                "login"
+              ]
+            },
+            "description": "Existing endpoint. Saves {{orgJwt}}.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{orgEmail}}\",\n  \"password\": \"{{orgPassword}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "if (body.token) pm.collectionVariables.set('orgJwt', body.token);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "A. Organization UPI settings",
+      "item": [
+        {
+          "name": "Get payment settings",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "ngrok-skip-browser-warning",
+                "value": "true"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{orgJwt}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/organization/payment-settings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "organization",
+                "payment-settings"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Create payment settings (first time only)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "ngrok-skip-browser-warning",
+                "value": "true"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{orgJwt}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/organization/payment-settings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "organization",
+                "payment-settings"
+              ]
+            },
+            "description": "201. Returns 409 PAYMENT_SETTINGS_EXIST when a UPI ID is already saved; use PUT.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "UpiId",
+                  "value": "organization@upi",
+                  "type": "text"
+                },
+                {
+                  "key": "PayeeName",
+                  "value": "KiniEduHub",
+                  "type": "text"
+                },
+                {
+                  "key": "IsActive",
+                  "value": "true",
+                  "type": "text"
+                },
+                {
+                  "key": "QrCodeImage",
+                  "type": "file",
+                  "src": ""
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update payment settings",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "ngrok-skip-browser-warning",
+                "value": "true"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{orgJwt}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/organization/payment-settings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "organization",
+                "payment-settings"
+              ]
+            },
+            "description": "multipart/form-data. QrCodeImage is optional.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "UpiId",
+                  "value": "neworganization@upi",
+                  "type": "text"
+                },
+                {
+                  "key": "PayeeName",
+                  "value": "KiniEduHub",
+                  "type": "text"
+                },
+                {
+                  "key": "IsActive",
+                  "value": "true",
+                  "type": "text"
+                },
+                {
+                  "key": "QrCodeImage",
+                  "type": "file",
+                  "src": "",
+                  "description": "Optional"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Upload UPI QR image",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "ngrok-skip-browser-warning",
+                "value": "true"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{orgJwt}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/organization/payment-settings/qr",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "organization",
+                "payment-settings",
+                "qr"
+              ]
+            },
+            "description": "JPG/PNG/WebP up to 2 MB, stored privately.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": ""
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "B. Public enrollment (no login)",
+      "item": [
+        {
+          "name": "Public course detail",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "ngrok-skip-browser-warning",
+                "value": "true"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/courses/public/{{courseId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "courses",
+                "public",
+                "{{courseId}}"
+              ]
+            },
+            "description": "Existing endpoint; includes openBatches."
+          }
+        },
+        {
+          "name": "Create enrollment",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "ngrok-skip-browser-warning",
+                "value": "true"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/public/enrollments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "public",
+                "enrollments"
+              ]
+            },
+            "description": "Anonymous, rate-limited. Fee and organization come from the course. Set courseId/batchId in the body to real values.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"courseId\": 25,\n  \"batchId\": null,\n  \"studentDetails\": {\n    \"fullName\": \"Student Name\",\n    \"email\": \"{{studentEmail}}\",\n    \"mobile\": \"9876543210\",\n    \"qualification\": \"B.Sc\",\n    \"collegeName\": \"Example College\",\n    \"address\": \"Hyderabad\"\n  }\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('201 Created', () => pm.response.to.have.status(201));",
+                  "if (body.data) {",
+                  "  pm.collectionVariables.set('enrollmentId', body.data.enrollmentId);",
+                  "  pm.collectionVariables.set('enrollmentToken', body.data.enrollmentAccessToken);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Enrollment details",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "ngrok-skip-browser-warning",
+                "value": "true"
+              },
+              {
+                "key": "X-Enrollment-Token",
+                "value": "{{enrollmentToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/public/enrollments/{{enrollmentId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "public",
+                "enrollments",
+                "{{enrollmentId}}"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Payment details (UPI + QR payload)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "ngrok-skip-browser-warning",
+                "value": "true"
+              },
+              {
+                "key": "X-Enrollment-Token",
+                "value": "{{enrollmentToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/public/enrollments/{{enrollmentId}}/payment",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "public",
+                "enrollments",
+                "{{enrollmentId}}",
+                "payment"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Payment QR image",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "ngrok-skip-browser-warning",
+                "value": "true"
+              },
+              {
+                "key": "X-Enrollment-Token",
+                "value": "{{enrollmentToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/public/enrollments/{{enrollmentId}}/payment/qr",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "public",
+                "enrollments",
+                "{{enrollmentId}}",
+                "payment",
+                "qr"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Submit UPI payment proof",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "ngrok-skip-browser-warning",
+                "value": "true"
+              },
+              {
+                "key": "X-Enrollment-Token",
+                "value": "{{enrollmentToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/public/enrollments/{{enrollmentId}}/payments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "public",
+                "enrollments",
+                "{{enrollmentId}}",
+                "payments"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "utrNumber",
+                  "value": "123456789012",
+                  "type": "text"
+                },
+                {
+                  "key": "paymentDate",
+                  "value": "2026-11-17",
+                  "type": "text"
+                },
+                {
+                  "key": "amount",
+                  "value": "5000",
+                  "type": "text",
+                  "description": "Optional; must equal the course fee"
+                },
+                {
+                  "key": "paymentMethod",
+                  "value": "UPI",
+                  "type": "text"
+                },
+                {
+                  "key": "screenshot",
+                  "type": "file",
+                  "src": ""
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('201 Created', () => pm.response.to.have.status(201));",
+                  "pm.test('not auto-verified', () => pm.expect(body.data.paymentStatus).to.eql('PendingVerification'));",
+                  "if (body.data) pm.collectionVariables.set('paymentId', body.data.paymentId);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Payment history",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "ngrok-skip-browser-warning",
+                "value": "true"
+              },
+              {
+                "key": "X-Enrollment-Token",
+                "value": "{{enrollmentToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/public/enrollments/{{enrollmentId}}/payments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "public",
+                "enrollments",
+                "{{enrollmentId}}",
+                "payments"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Enrollment status",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "ngrok-skip-browser-warning",
+                "value": "true"
+              },
+              {
+                "key": "X-Enrollment-Token",
+                "value": "{{enrollmentToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/public/enrollments/{{enrollmentId}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "public",
+                "enrollments",
+                "{{enrollmentId}}",
+                "status"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Status without token (expect 401)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "ngrok-skip-browser-warning",
+                "value": "true"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/public/enrollments/{{enrollmentId}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "public",
+                "enrollments",
+                "{{enrollmentId}}",
+                "status"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Resend enrollment link",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "ngrok-skip-browser-warning",
+                "value": "true"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/public/enrollments/access-link",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "public",
+                "enrollments",
+                "access-link"
+              ]
+            },
+            "description": "Always 202.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{studentEmail}}\",\n  \"enrollmentNumber\": \"KEN-261117-ABCDEF\"\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "C/D. Organization payment verification",
+      "item": [
+        {
+          "name": "All payments",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "ngrok-skip-browser-warning",
+                "value": "true"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{orgJwt}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/organization/payments?page=1&limit=10&status=all&search=",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "organization",
+                "payments"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "10"
+                },
+                {
+                  "key": "status",
+                  "value": "all"
+                },
+                {
+                  "key": "search",
+                  "value": ""
+                }
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Pending payments",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "ngrok-skip-browser-warning",
+                "value": "true"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{orgJwt}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/organization/payments/pending",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "organization",
+                "payments",
+                "pending"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Payment details",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "ngrok-skip-browser-warning",
+                "value": "true"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{orgJwt}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/organization/payments/{{paymentId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "organization",
+                "payments",
+                "{{paymentId}}"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Payment screenshot",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "ngrok-skip-browser-warning",
+                "value": "true"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{orgJwt}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/organization/payments/{{paymentId}}/screenshot",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "organization",
+                "payments",
+                "{{paymentId}}",
+                "screenshot"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Verify payment",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "ngrok-skip-browser-warning",
+                "value": "true"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{orgJwt}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/organization/payments/{{paymentId}}/verify",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "organization",
+                "payments",
+                "{{paymentId}}",
+                "verify"
+              ]
+            },
+            "description": "confirmBankTransactionChecked must be true: the reviewer confirms the bank credit.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"confirmBankTransactionChecked\": true,\n  \"remarks\": \"Payment confirmed in organization bank statement\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Reject payment",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "ngrok-skip-browser-warning",
+                "value": "true"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{orgJwt}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/organization/payments/{{paymentId}}/reject",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "organization",
+                "payments",
+                "{{paymentId}}",
+                "reject"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"remarks\": \"Transaction not found in organization bank statement\"\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "E. Organization enrollment approval",
+      "item": [
+        {
+          "name": "Pending approval",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "ngrok-skip-browser-warning",
+                "value": "true"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{orgJwt}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/organization/enrollments/pending-approval",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "organization",
+                "enrollments",
+                "pending-approval"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Approved enrollments",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "ngrok-skip-browser-warning",
+                "value": "true"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{orgJwt}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/organization/enrollments/approved",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "organization",
+                "enrollments",
+                "approved"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Enrollment history",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "ngrok-skip-browser-warning",
+                "value": "true"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{orgJwt}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/organization/enrollments/{{enrollmentId}}/history",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "organization",
+                "enrollments",
+                "{{enrollmentId}}",
+                "history"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Approve enrollment",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "ngrok-skip-browser-warning",
+                "value": "true"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{orgJwt}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/organization/enrollments/{{enrollmentId}}/approve",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "organization",
+                "enrollments",
+                "{{enrollmentId}}",
+                "approve"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"remarks\": \"Payment verified and student enrollment approved\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Reject enrollment",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "ngrok-skip-browser-warning",
+                "value": "true"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{orgJwt}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/organization/enrollments/{{enrollmentId}}/reject",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "organization",
+                "enrollments",
+                "{{enrollmentId}}",
+                "reject"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"remarks\": \"Student enrollment rejected after organization review\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Resend password setup link",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "ngrok-skip-browser-warning",
+                "value": "true"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{orgJwt}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/organization/enrollments/{{enrollmentId}}/resend-setup-link",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "organization",
+                "enrollments",
+                "{{enrollmentId}}",
+                "resend-setup-link"
+              ]
+            },
+            "description": ""
+          }
+        }
+      ]
+    },
+    {
+      "name": "F. Account activation and student access",
+      "item": [
+        {
+          "name": "Inspect setup link",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "ngrok-skip-browser-warning",
+                "value": "true"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/public/password-setup/inspect",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "public",
+                "password-setup",
+                "inspect"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{setupToken}}\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Set password",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "ngrok-skip-browser-warning",
+                "value": "true"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/public/password-setup/complete",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "public",
+                "password-setup",
+                "complete"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{setupToken}}\",\n  \"password\": \"{{studentPassword}}\",\n  \"confirmPassword\": \"{{studentPassword}}\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Student login",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "ngrok-skip-browser-warning",
+                "value": "true"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/Auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "Auth",
+                "login"
+              ]
+            },
+            "description": "Existing endpoint. Saves {{studentJwt}}.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"identifier\": \"{{studentEmail}}\",\n  \"password\": \"{{studentPassword}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "if (body.token) pm.collectionVariables.set('studentJwt', body.token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Student enrollments",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "ngrok-skip-browser-warning",
+                "value": "true"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{studentJwt}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/student/enrollments?page=1&limit=10&status=",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "student",
+                "enrollments"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "10"
+                },
+                {
+                  "key": "status",
+                  "value": ""
+                }
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Approved student enrollments",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "ngrok-skip-browser-warning",
+                "value": "true"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{studentJwt}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/student/enrollments/approved",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "student",
+                "enrollments",
+                "approved"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Student payment history",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "ngrok-skip-browser-warning",
+                "value": "true"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{studentJwt}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/student/enrollments/{{enrollmentId}}/payment-history",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "student",
+                "enrollments",
+                "{{enrollmentId}}",
+                "payment-history"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Student payment",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "ngrok-skip-browser-warning",
+                "value": "true"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{studentJwt}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/student/payments/{{paymentId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "student",
+                "payments",
+                "{{paymentId}}"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Student courses",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "ngrok-skip-browser-warning",
+                "value": "true"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{studentJwt}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/student/courses",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "student",
+                "courses"
+              ]
+            },
+            "description": "Existing endpoint."
+          }
+        }
+      ]
+    }
+  ]
+}

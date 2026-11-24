@@ -1,0 +1,40 @@
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_URLS: http://+:5000
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__DefaultConnection: Server=${MYSQL_HOST};Port=${MYSQL_PORT};Database=${MYSQL_DATABASE};User=${MYSQL_USER};Password=${MYSQL_PASSWORD};
+      Jwt__Key: ${JWT_KEY}
+      # Public enrollment + UPI payments
+      # Emailed enrollment / password-setup links point here (frontend origin).
+      PublicEnrollment__FrontendBaseUrl: https://${PUBLIC_HOST}
+      # Requests arrive through the frontend nginx container: trust its
+      # X-Forwarded-For so rate limits see each student's real IP.
+      ForwardedHeaders__KnownNetworks__0: 172.16.0.0/12
+    volumes:
+      # Private uploads (payment screenshots, UPI QR codes, chat attachments)
+      # must survive container rebuilds. Never served as static files.
+      - backend-app-data:/app/App_Data
+    ports:
+      - "5000:5000"
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+      args:
+        VITE_API_BASE_URL: https://${PUBLIC_HOST}
+    restart: unless-stopped
+    ports:
+      - "3000:80"
+    depends_on:
+      - backend
+
+volumes:
+  backend-app-data:
