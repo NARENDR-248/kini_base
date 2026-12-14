@@ -23,6 +23,20 @@ namespace TalentSphereAPI.Repositories
                 .ToListAsync();
         }
 
+        public async Task<Dictionary<int, (int Attempted, int Passed)>> GetAttemptStatsAsync(IReadOnlyCollection<int> assessmentIds)
+        {
+            if (assessmentIds.Count == 0) return new();
+            var ids = assessmentIds.ToList();
+            // One row per (exam, student) among submitted attempts; a student who passed on any attempt counts as passed.
+            var perStudent = await _context.StudentAssessments.AsNoTracking()
+                .Where(a => ids.Contains(a.AssessmentId) && a.Status == "Submitted")
+                .GroupBy(a => new { a.AssessmentId, a.StudentId })
+                .Select(g => new { g.Key.AssessmentId, Passed = g.Max(x => x.Result == "Pass" ? 1 : 0) })
+                .ToListAsync();
+            return perStudent.GroupBy(r => r.AssessmentId)
+                .ToDictionary(g => g.Key, g => (g.Count(), g.Count(x => x.Passed == 1)));
+        }
+
         public async Task<Assessment?> GetByIdAsync(int assessmentId)
         {
             return await _context.Assessments

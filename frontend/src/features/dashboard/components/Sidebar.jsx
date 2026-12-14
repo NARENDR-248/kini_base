@@ -12,62 +12,83 @@ import {
   ClipboardList,
   CalendarCheck,
   FolderOpen,
+  Bot,
   MessageCircleMore,
+  Palette,
   Trash2,
 } from "lucide-react";
 import { useAuth } from "@shared/hooks/useAuth";
 import usePermission from "@shared/hooks/usePermission";
 import { ROUTES } from "@shared/constants/routeConstants";
+import { useFeatures, usePlatformPermissions } from "@shared/hooks/useAccess";
+import usePlatformLogo, { DEFAULT_PLATFORM_LOGO, PLATFORM_OWNER } from "@shared/hooks/usePlatformLogo";
+import { useOrganizationBranding } from "@shared/theme/organizationBranding";
+import { featuresForPath, permissionForPath } from "@shared/constants/accessMaps";
 import useStudentProgressAccess from "@features/student/hooks/useStudentProgressAccess";
 import useHrPermissions from "@features/hr/hooks/useHrPermissions";
 import { HR_DASHBOARD_NAVIGATION } from "@features/hr/constants/hrDashboardNavigation";
 import { findHrUserByEmail } from "@features/hr/services/hrUserStore";
-const KiniCompanyLogo = "/assets/new-logo-f.jpg.jpeg";
-const KiniCollapsedLogo = "/assets/kini-company-logo.svg";
 
 const MENU_CONFIG = {
   "super-admin": {
     label: "Super Admin",
+    // Spec order (Dashboard → … → My Profile). Only pages that work today are
+    // listed; Payment Verification, Invoices, Feature Management, Announcements,
+    // Support Tickets and System Health are added in their phases.
     groups: [
       {
         title: "Overview",
         items: [
-          {
-            label: "Dashboard",
-            icon: "LayoutDashboard",
-            path: "/super-admin/dashboard",
-            permissionKey: "dashboard",
-          },
-          {
-            label: "Organizations",
-            icon: "Building2",
-            path: "/super-admin/organizations",
-            permissionKey: "organizations",
-          },
-          {
-            label: "Subscriptions",
-            icon: "CreditCard",
-            path: "/super-admin/subscriptions",
-            permissionKey: "subscriptions",
-          },
-          {
-            label: "Revenue",
-            icon: "BarChart3",
-            path: ROUTES.SUPER_ADMIN.REVENUE,
-            permissionKey: "revenue",
-          },
-          {
-            label: "Reports",
-            icon: "FileText",
-            path: "/super-admin/reports",
-            permissionKey: "reports",
-          },
-          {
-            label: "Roles & Permissions",
-            icon: "ShieldCheck",
-            path: ROUTES.SUPER_ADMIN.ROLES_PERMISSIONS,
-            permissionKey: "governance",
-          },
+          { label: "Dashboard", icon: "LayoutDashboard", path: "/super-admin/dashboard", permissionKey: "dashboard" },
+        ],
+      },
+      {
+        title: "Institutes",
+        items: [
+          { label: "Organizations", icon: "Building2", path: "/super-admin/organizations", permissionKey: "organizations" },
+          { label: "Organization Approvals", icon: "ClipboardCheck", path: ROUTES.SUPER_ADMIN.APPROVALS, permissionKey: "organizations" },
+          { label: "Leads", icon: "MessageSquare", path: ROUTES.SUPER_ADMIN.LEADS, permissionKey: "organizations" },
+        ],
+      },
+      {
+        title: "Billing",
+        items: [
+          { label: "Subscription Plans", icon: "Layers", path: ROUTES.SUPER_ADMIN.PLANS, permissionKey: "subscriptions" },
+          { label: "Subscriptions", icon: "CreditCard", path: ROUTES.SUPER_ADMIN.SUBSCRIPTIONS, permissionKey: "subscriptions" },
+          { label: "Platform Payments", icon: "CreditCard", path: ROUTES.SUPER_ADMIN.PAYMENTS, permissionKey: "subscriptions" },
+          { label: "Platform Invoices", icon: "FileText", path: ROUTES.SUPER_ADMIN.INVOICES, permissionKey: "subscriptions" },
+          { label: "Platform Revenue", icon: "BarChart3", path: ROUTES.SUPER_ADMIN.REVENUE, permissionKey: "revenue" },
+        ],
+      },
+      {
+        title: "Platform Management",
+        items: [
+          { label: "Global Users", icon: "Users", path: ROUTES.SUPER_ADMIN.USERS, permissionKey: "users" },
+          { label: "Feature Management", icon: "Layers", path: ROUTES.SUPER_ADMIN.FEATURES, permissionKey: "governance" },
+          { label: "Platform Users", icon: "Users", path: ROUTES.SUPER_ADMIN.PLATFORM_USERS, permissionKey: "governance" },
+          { label: "Platform Roles", icon: "ShieldCheck", path: ROUTES.SUPER_ADMIN.ROLES, permissionKey: "governance" },
+          { label: "Permissions", icon: "ShieldCheck", path: ROUTES.SUPER_ADMIN.PERMISSIONS, permissionKey: "governance" },
+        ],
+      },
+      {
+        title: "Operations",
+        items: [
+          { label: "Support Tickets", icon: "MessageSquare", path: ROUTES.SUPER_ADMIN.SUPPORT, permissionKey: "reports" },
+          { label: "Announcements", icon: "Bell", path: ROUTES.SUPER_ADMIN.ANNOUNCEMENTS, permissionKey: "reports" },
+          { label: "Reports & Analytics", icon: "BarChart3", path: ROUTES.SUPER_ADMIN.REPORTS, permissionKey: "reports" },
+          { label: "Notifications", icon: "Bell", path: ROUTES.SUPER_ADMIN.NOTIFICATIONS, permissionKey: "reports" },
+        ],
+      },
+      {
+        title: "System",
+        items: [
+          { label: "Audit Logs", icon: "ClipboardList", path: ROUTES.SUPER_ADMIN.AUDIT_LOGS, permissionKey: "audit" },
+        ],
+      },
+      {
+        title: "Account",
+        items: [
+          { label: "My Profile", icon: "User", path: ROUTES.SUPER_ADMIN.PROFILE, permissionKey: "profile" },
         ],
       },
     ],
@@ -105,6 +126,12 @@ const MENU_CONFIG = {
             permissionKey: "students",
           },
           {
+            label: "Login Security",
+            icon: "ShieldCheck",
+            path: ROUTES.ORG_ADMIN.STUDENT_SECURITY,
+            permissionKey: "students",
+          },
+          {
             label: "Employees",
             icon: "Users",
             path: "/organization/employees",
@@ -134,6 +161,7 @@ const MENU_CONFIG = {
             path: ROUTES.ORG_ADMIN.CLASSES,
             permissionKey: "live-classes",
           },
+          { label: "Teaching & Workload", icon: "CalendarCheck", path: ROUTES.ORG_ADMIN.TEACHING, permissionKey: "attendance" },
           { label: "Course Materials", icon: "FolderOpen", path: ROUTES.ORG_ADMIN.COURSE_MATERIALS, permissionKey: "courses" },
           {
             label: "Assessments",
@@ -152,6 +180,7 @@ const MENU_CONFIG = {
             path: ROUTES.ORG_ADMIN.ATTENDANCE,
             permissionKey: "attendance",
           },
+          { label: "Staff Attendance Setup", icon: "CalendarDays", path: ROUTES.ORG_ADMIN.STAFF_ATTENDANCE_SETUP, permissionKey: "attendance" },
           {
             label: "Branch Management",
             icon: "Building2",
@@ -172,6 +201,7 @@ const MENU_CONFIG = {
           },
           { label: "Revenue", icon: "BarChart3", path: ROUTES.ORG_ADMIN.REVENUE, permissionKey: "dashboard" },
           { label: "Invoices", icon: "FileText", path: ROUTES.ORG_ADMIN.INVOICES, permissionKey: "dashboard" },
+          { label: "My Subscription", icon: "Layers", path: ROUTES.ORG_ADMIN.SUBSCRIPTION, permissionKey: "dashboard" },
         ],
       },
       {
@@ -192,6 +222,36 @@ const MENU_CONFIG = {
             label: "Settings",
             icon: "Settings",
             path: "/organization/settings",
+            permissionKey: "settings",
+          },
+          {
+            label: "Website",
+            icon: "Building2",
+            path: ROUTES.ORG_ADMIN.WEBSITE,
+            permissionKey: "settings",
+          },
+          {
+            label: "Branding & Theme",
+            icon: "Palette",
+            path: ROUTES.ORG_ADMIN.WEBSITE_THEME,
+            permissionKey: "settings",
+          },
+          {
+            label: "Website Enquiries",
+            icon: "MessageCircleMore",
+            path: ROUTES.ORG_ADMIN.WEBSITE_ENQUIRIES,
+            permissionKey: "settings",
+          },
+          {
+            label: "AI Assistant",
+            icon: "Bot",
+            path: ROUTES.ORG_ADMIN.AI_ASSISTANT,
+            permissionKey: "settings",
+          },
+          {
+            label: "Support",
+            icon: "MessageSquare",
+            path: ROUTES.ORG_ADMIN.SUPPORT,
             permissionKey: "settings",
           },
           {
@@ -272,6 +332,12 @@ const MENU_CONFIG = {
             icon: "FolderOpen",
             path: ROUTES.EMPLOYEE.RESOURCES,
             permissionKey: "resources",
+          },
+          {
+            label: "My Enquiries",
+            icon: "MessageCircleMore",
+            path: ROUTES.EMPLOYEE.MY_ENQUIRIES,
+            permissionKey: "website-enquiries",
           },
           {
             label: "Messages",
@@ -609,11 +675,23 @@ const MENU_CONFIG = {
             permissionKey: "students",
           },
           {
+            label: "Interview Coach",
+            icon: "MessageSquare",
+            path: ROUTES.MENTOR.INTERVIEW_COACH,
+            permissionKey: "students",
+          },
+          {
             label: "My Classes",
             icon: "Calendar",
             path: ROUTES.MENTOR.CALENDAR,
             // Matches the route guard in AppRoutes.jsx — "classes" has no
             // corresponding backend module, so it could never be granted.
+            permissionKey: "live-classes",
+          },
+          {
+            label: "Course Planning",
+            icon: "ClipboardList",
+            path: ROUTES.MENTOR.COURSE_PLANNING,
             permissionKey: "live-classes",
           },
         ],
@@ -678,6 +756,13 @@ const MENU_CONFIG = {
           { label: "Assessments", icon: "ClipboardCheck", path: ROUTES.STUDENT.ASSESSMENTS, permissionKey: "assessments" },
           { label: "Progress", icon: "BarChart3", path: ROUTES.STUDENT.PROGRESS },
           { label: "Certificates", icon: "Award", path: ROUTES.STUDENT.CERTIFICATES },
+        ],
+      },
+      {
+        title: "Career",
+        items: [
+          { label: "Career Intelligence", icon: "Brain", path: ROUTES.STUDENT.CAREER_INTELLIGENCE },
+          { label: "Interview Coach", icon: "MessageSquare", path: ROUTES.STUDENT.INTERVIEW_COACH },
         ],
       },
       {
@@ -1068,6 +1153,8 @@ function MenuIcon({ name, className = "w-5 h-5" }) {
       </svg>
     ),
     MessageCircleMore: <MessageCircleMore className={className} />,
+    Bot: <Bot className={className} />,
+    Palette: <Palette className={className} />,
     Trash2: <Trash2 className={className} />,
     CalendarDays: <CalendarDays className={className} />,
     Sparkles: <Sparkles className={className} />,
@@ -1171,6 +1258,8 @@ export default function Sidebar({ role = "org-admin", collapsed, onToggle, mobil
   const { logout, user } = useAuth();
   const { canModule, isHrUser } = useHrPermissions();
   const { hasPermission } = usePermission(); // RBAC UPGRADE — filters menu items without changing any JSX/markup
+  const featureAccess = useFeatures(role);
+  const platformAccess = usePlatformPermissions(role);
   const { progress: studentProgress } = useStudentProgressAccess();
   const [lockedFeature, setLockedFeature] = useState(null);
   // RBAC UPGRADE — a department-tagged employee (HR/Operations) gets its own menu variant;
@@ -1202,15 +1291,31 @@ export default function Sidebar({ role = "org-admin", collapsed, onToggle, mobil
   const usesMentorSidebar = role === "mentor" || isHrSidebar;
   const usesCompactDarkSidebar = role === "org-admin" || usesMentorSidebar;
   const isSuperAdminSidebar = role === "super-admin";
+  // Super Admin shows the platform logo from Settings → Branding; other portals keep theirs.
+  const platformLogo = usePlatformLogo({ enabled: isSuperAdminSidebar });
+  const [failedLogo, setFailedLogo] = useState("");
+  // Institute portals show the institute's own logo (Settings → Organization logo), never another
+  // institute's. Without a logo they show the institute's name.
+  const { logoUrl: organizationLogo, organizationName, tagline: organizationTagline } = useOrganizationBranding();
+  const customLogo = isSuperAdminSidebar
+    ? (platformLogo && platformLogo !== failedLogo ? platformLogo : DEFAULT_PLATFORM_LOGO)
+    : (organizationLogo && organizationLogo !== failedLogo ? organizationLogo : "");
+  const brandName = isSuperAdminSidebar ? PLATFORM_OWNER : organizationName;
+  const brandInitials = String(organizationName || "").trim().split(/\s+/).filter(Boolean).slice(0, 2).map((word) => word[0]).join("").toUpperCase();
   // Keep the mentor shell dark while giving the company mark a clean white header.
   const isMentorLightSidebar = false;
+  // Phase 5: also hide pages whose feature isn't in the organization's plan, and Super Admin
+  // pages the platform user has no permission for (the route guard blocks direct URLs too).
   const isNavAllowed = (item) =>
-    isHrSidebar && item.moduleId ? canModule(item.moduleId) : hasPermission(item.permissionKey);
+    (isHrSidebar && item.moduleId ? canModule(item.moduleId) : hasPermission(item.permissionKey))
+    && (isSuperAdminSidebar
+      ? platformAccess.can(permissionForPath(item.path))
+      : featureAccess.allEnabled(featuresForPath(item.path)));
   const hrItems = HR_DASHBOARD_NAVIGATION.flatMap(section => section.items);
   const hrNavGroups = [
     { title: 'OVERVIEW', labels: ['Dashboard'] },
     { title: 'WORKFORCE', labels: ['Employees', 'Batches'] },
-    { title: 'MANAGEMENT', labels: ['Students', 'Attendance', 'Leave Management', 'Performance'] },
+    { title: 'MANAGEMENT', labels: ['Students', 'Attendance', 'Shifts & Holidays', 'Teaching & Workload', 'Leave Management', 'Performance'] },
     { title: 'ENGAGE', labels: ['Resources', 'Announcements', 'Calendar'] },
   ].map(({ title, labels }) => ({ title, items: labels.map(label => hrItems.find(item => item.label === label)).filter(Boolean) }));
   const navSections = (isHrSidebar ? hrNavGroups : config.groups || [
@@ -1250,7 +1355,8 @@ export default function Sidebar({ role = "org-admin", collapsed, onToggle, mobil
     ) {
       return location.pathname === pathname;
     }
-    return isHrSidebar ? location.pathname === pathname || location.pathname.startsWith(`${pathname}/`) : location.pathname.startsWith(pathname);
+    // Match whole path segments, so /organization/attendance is not active on /organization/attendance-setup.
+    return location.pathname === pathname || location.pathname.startsWith(`${pathname}/`);
   };
 
   const resolveItemPath = (item) =>
@@ -1422,30 +1528,28 @@ export default function Sidebar({ role = "org-admin", collapsed, onToggle, mobil
               ? "mx-auto h-12 w-12 rounded-xl bg-transparent hover:scale-105"
               : "h-[5.5rem] w-[calc(100%-2.5rem)] max-w-[180px] rounded-xl bg-transparent hover:-translate-y-0.5"
           }`}
-          aria-label="Kini EduHub"
+          aria-label={brandName ? `${brandName} home` : "Home"}
         >
-          {collapsed ? (
+          {customLogo ? (
             <img
-              src={KiniCollapsedLogo}
-              alt="Kini EduHub - Learn. Innovate. Lead."
+              key={customLogo}
+              src={customLogo}
+              alt={brandName || "Organization logo"}
               draggable="false"
-              className="mentor-company-logo block h-auto max-h-full w-full object-contain"
+              onError={() => setFailedLogo(customLogo)}
+              className={`${isSuperAdminSidebar ? "platform-logo-image" : "organization-logo-image"} block h-full max-h-full w-full max-w-full object-contain`}
             />
-          ) : usesMentorSidebar ? (
-            <img
-              src={KiniCompanyLogo}
-              alt="Kini EduHub - Learn. Innovate. Lead."
-              draggable="false"
-              className="mentor-company-logo brand-logo-image block h-full w-full object-contain"
-            />
-          ) : (
-            <img
-              src={KiniCompanyLogo}
-              alt="Kini EduHub - Learn. Innovate. Lead."
-              draggable="false"
-              className="mentor-company-logo brand-logo-image block h-full w-full object-contain"
-            />
-          )}
+          ) : organizationName ? (
+            <span className="organization-wordmark flex min-w-0 items-center gap-2" title={organizationName}>
+              <span aria-hidden="true" className="organization-wordmark__mark grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[var(--pb-primary,#0F2A4A)] text-sm font-extrabold text-[var(--pb-on-primary,#fff)]">{brandInitials}</span>
+              {!collapsed && (
+                <span className="flex min-w-0 flex-col text-left">
+                  <span className="organization-wordmark__name truncate text-sm font-extrabold text-[#0F2A4A]">{organizationName}</span>
+                  {organizationTagline && <span className="organization-wordmark__tagline truncate text-[11px] font-medium text-slate-500">{organizationTagline}</span>}
+                </span>
+              )}
+            </span>
+          ) : null}
         </Link>
         <button
           onClick={onToggle}

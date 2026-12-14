@@ -56,6 +56,7 @@ import { findHrUserByEmail, removeHrUser, upsertHrUser } from "@features/hr/serv
 import PermissionMatrix from "@features/hr/components/PermissionMatrix";
 import { emptyPermissions, normalizePermissions } from "@features/hr/constants/hrPermissionMatrix";
 import { hrModuleApi, hrField, hrList } from "@features/hr/services/hrApi";
+import { employeesOnLeaveToday, isLeaveActiveToday, localDateKey } from "@features/hr/utils/activeLeave";
 import { ROUTES } from "@shared/constants/routeConstants";
 import usePermission from "@shared/hooks/usePermission";
 import { useProfilePhotos } from "@shared/hooks/useProfilePhoto";
@@ -103,22 +104,6 @@ const isMentorDesignation = (employee) =>
 // because the backend only filters by exact Status text and does not expose a
 // "currently active" flag — approved requests whose fromDate..toDate span
 // today (in the browser's local timezone) count as on leave.
-const localDateKey = (date) =>
-  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-
-const isApprovedLeaveStatus = (status) =>
-  String(status ?? "").trim().toLowerCase() === "approved";
-
-const isLeaveActiveToday = (row, todayKey) => {
-  if (!isApprovedLeaveStatus(hrField(row, "status"))) return false;
-  const from = hrField(row, "fromDate", "startDate");
-  const to = hrField(row, "toDate", "endDate");
-  if (!from || !to) return false;
-  const fromKey = String(from).slice(0, 10);
-  const toKey = String(to).slice(0, 10);
-  return fromKey <= todayKey && todayKey <= toKey;
-};
-
 const identityKeys = (value) => [
   value?.employeeId,
   value?.employeeID,
@@ -674,6 +659,7 @@ export default function EmployeeManagement() {
       }
 
       let activeLeaveEmployeeIds = new Set();
+      let onLeaveRecordIds = new Set();
       let activeLeaveDetails = new Map();
       if (leaveResult.status === "fulfilled") {
         const todayKey = localDateKey(new Date());
@@ -684,9 +670,8 @@ export default function EmployeeManagement() {
           from: hrField(row, "fromDate", "startDate"),
           to: hrField(row, "toDate", "endDate"),
         }])));
-        setOnLeaveCount(new Set(activeLeaveRows.map((row) =>
-          identityKeys(row)[0] || identityKeys(row)[1] || identityKeys(row)[2],
-        ).filter(Boolean)).size);
+        onLeaveRecordIds = employeesOnLeaveToday(leaveRows);
+        setOnLeaveCount(onLeaveRecordIds.size);
         setOnLeaveError("");
       } else {
         setOnLeaveCount(null);
@@ -714,7 +699,8 @@ export default function EmployeeManagement() {
           normalizeEmployee(employee, resolvedDepartments, resolvedBranches),
         );
         const visibleRows = statusFilter === "On Leave"
-          ? normalizedRows.filter((employee) => identityKeys(employee).some((key) => activeLeaveEmployeeIds.has(key)))
+          ? normalizedRows.filter((employee) => onLeaveRecordIds.has(Number(employee.employeeId))
+            || identityKeys(employee).some((key) => activeLeaveEmployeeIds.has(key)))
           : normalizedRows;
         const rowsWithBatches = await Promise.all(
           visibleRows.map(async (employee) => {

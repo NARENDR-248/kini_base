@@ -2,10 +2,78 @@
   "version": "0.0.1",
   "configurations": [
     {
+      "name": "backend",
+      "runtimeExecutable": "dotnet",
+      "runtimeArgs": [
+        "run",
+        "--project",
+        "backend/TalentSphereAPI.csproj",
+        "--launch-profile",
+        "http"
+      ],
+      "port": 5148
+    },
+    {
       "name": "frontend",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["--prefix", "frontend", "run", "dev"],
+      "runtimeArgs": [
+        "--prefix",
+        "frontend",
+        "run",
+        "dev"
+      ],
       "port": 5173
+    },
+    {
+      "name": "backend-career-test",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "cd backend && set ASPNETCORE_ENVIRONMENT=Development&& set Cors__AllowedOrigins__0=http://localhost:5181&& set Cors__AllowedOrigins__1=http://localhost:5182&& set InterviewCoach__SeedQuestionBank=true&& set InterviewCoach__Ai__Enabled=true&& set InterviewCoach__Ai__Model=openai/gpt-oss-120b&& dotnet bin/Release/net8.0/TalentSphereAPI.dll --urls http://localhost:5149"
+      ],
+      "port": 5149
+    },
+    {
+      "name": "frontend-career-test",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "set VITE_API_BASE_URL=http://localhost:5149&& npm --prefix frontend run dev -- --port 5181 --strictPort"
+      ],
+      "port": 5181
+    },
+    {
+      "name": "backend-assistant",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "cd backend && set ASPNETCORE_ENVIRONMENT=Development&& set Cors__AllowedOrigins__0=http://localhost:5183&& set InterviewCoach__Ai__Enabled=true&& set InterviewCoach__Ai__Model=openai/gpt-oss-120b&& dotnet bin/Release/net8.0/TalentSphereAPI.dll --urls http://localhost:5150"
+      ],
+      "port": 5150
+    },
+    {
+      "name": "frontend-assistant",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "set VITE_API_BASE_URL=http://localhost:5150&& npm --prefix frontend run dev -- --port 5183 --strictPort"
+      ],
+      "port": 5183
+    },
+    {
+      "name": "frontend-5180",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "--prefix",
+        "frontend",
+        "run",
+        "dev",
+        "--",
+        "--port",
+        "5180",
+        "--strictPort"
+      ],
+      "port": 5180
     }
   ]
 }

@@ -48,9 +48,13 @@ export default function SuperAdminEmployees() {
   const navigate = useNavigate()
   const location = useLocation()
   const { user } = useAuth()
-  const orgContext = location.state?.organizationId
-    ? { organizationId: location.state.organizationId, organizationName: location.state.organizationName }
-    : null
+  // Memoized on the two values so `filtered` (useMemo below) isn't rebuilt on every render.
+  const ctxOrgId = location.state?.organizationId
+  const ctxOrgName = location.state?.organizationName
+  const orgContext = useMemo(
+    () => (ctxOrgId ? { organizationId: ctxOrgId, organizationName: ctxOrgName } : null),
+    [ctxOrgId, ctxOrgName],
+  )
   const [employees, setEmployees] = useState([])
   const [loading, setLoading] = useState(false)
   const [deptFilter, setDeptFilter] = useState('')

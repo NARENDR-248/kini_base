@@ -3,7 +3,8 @@ import { AuthContext } from "./AuthContextValue";
 import { authService, decodeJwtPayload, redactAuthResponse } from "@shared/services/authService";
 import { employeeProfileService } from "@shared/services/employeeProfileService";
 import { resolveMentorIdentity } from "@shared/services/mentorIdentityService";
-import { clearAuthentication } from "@shared/services/apiClient";
+import apiClient, { clearAuthentication } from "@shared/services/apiClient";
+import { getStoredRole } from "@shared/utils/authSession";
 import { disableGoogleAutoSelect } from "@shared/services/googleIdentity";
 import { normalizeRole, normalizeUserRole, USER_ROLES, ROLE_DASHBOARD_ROUTES } from "@shared/constants/roles";
 
@@ -356,7 +357,9 @@ export const AuthProvider = ({ children }) => {
       || localStorage.getItem("accessToken")
       || localStorage.getItem("token");
     try {
-      if (currentToken) await authService.logout();
+      // Super Admin sign-outs go to the platform audit log.
+      if (currentToken && getStoredRole() === "super-admin") await apiClient.post("/api/v1/SuperAdmin/logout", null, { skipAuthRedirect: true });
+      else if (currentToken) await authService.logout();
     } catch {
       // Always clear local auth state even if the server session is already gone.
     } finally {

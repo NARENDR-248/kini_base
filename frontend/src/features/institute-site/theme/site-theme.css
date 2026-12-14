@@ -1,0 +1,16 @@
+/* Institute website theme: active only inside a themed site wrapper (never on KINI's own pages). */
+.site-theme {
+  display: contents;
+}
+
+.site-theme[data-site-type="on"] {
+  font-family: var(--site-font-body);
+  font-weight: var(--site-body-weight);
+  line-height: var(--site-line-height);
+}
+
+.site-theme[data-site-type="on"] :is(h1, h2, h3, h4, h5, h6) {
+  font-family: var(--site-font-heading) !important;
+  font-weight: var(--site-heading-weight);
+  letter-spacing: var(--site-letter-spacing);
+}

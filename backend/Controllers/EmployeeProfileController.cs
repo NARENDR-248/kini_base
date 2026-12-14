@@ -25,10 +25,12 @@ public class EmployeeProfileController : ControllerBase
 
     [HttpGet]
     [HasPermission("EmployeeProfile", "View")]
-    public async Task<IActionResult> Get()
+    public async Task<IActionResult> Get(
+        [FromQuery] bool revealSensitive = false)
     {
+        // Aadhaar, PAN, bank account, UAN and PF are masked unless the employee asks for their own full values.
         var result =
-            await _service.GetAsync();
+            await _service.GetAsync(revealSensitive);
 
         return Ok(new
         {
@@ -43,10 +45,20 @@ public class EmployeeProfileController : ControllerBase
 
     [HttpGet("{employeeId:int}")]
     [HasPermission("EmployeeProfile", "View")]
-    public async Task<IActionResult> GetByEmployeeId(int employeeId)
+    public async Task<IActionResult> GetByEmployeeId(
+        int employeeId,
+        [FromQuery] bool revealSensitive = false)
     {
-        var result =
-            await _service.GetByEmployeeIdAsync(employeeId);
+        // Full sensitive values need the EmployeeSensitiveData permission (or being that employee).
+        EmployeeProfileResponseDto result;
+        try
+        {
+            result = await _service.GetByEmployeeIdAsync(employeeId, revealSensitive);
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new { Success = false, Message = ex.Message });
+        }
 
         return Ok(new
         {

@@ -31,7 +31,8 @@ export const guestEnrollmentApi = {
     }));
   },
   /** Whether YOUPI PG is taking payments right now (false on any error). */
-  youpiAvailable: () => apiClient.get(`${root}/youpi-availability`, anonymous)
+  /** Whether THIS enrollment's institute can take online UPI now (its own merchant; observer online). */
+  youpiAvailable: (id, token) => apiClient.get(`${path(id)}/youpi-availability`, access(token))
     .then((r) => bodyOf(r)?.available === true)
     .catch(() => false),
   /** Hosted YOUPI PG checkout for this enrollment; the gateway detects the payment and the webhook records it. */

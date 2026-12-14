@@ -219,7 +219,13 @@ export default function TrainersPage() {
             onClearFilters={() => setFilters(EMPTY_FILTERS)}
             hasFilters={filtersActive(filters)}
             selectedId={selected?.id ?? null}
-            onSelect={setSelectedId}
+            onSelect={(id, { reveal } = {}) => {
+              setSelectedId(id);
+              // One column (phones, tablets): the details sit below the list, so bring them into view.
+              if (reveal && !window.matchMedia("(min-width: 1180px)").matches) {
+                requestAnimationFrame(() => document.querySelector(".mm-workspace .mw-detail")?.scrollIntoView({ behavior: "smooth", block: "start" }));
+              }
+            }}
             onExport={exportMentors}
             photoFor={photoFor}
             loading={loading}

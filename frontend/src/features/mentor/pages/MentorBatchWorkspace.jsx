@@ -126,11 +126,12 @@ export default function MentorBatchWorkspace() {
       return (studentBatchId != null && String(studentBatchId) === String(batchId))
         || (batchName && studentBatchName === batchName);
     });
-    // StudentBatch is preferred when it has records. Mentor dashboard data is
-    // the fallback for deployments where that roster endpoint is unavailable
-    // or has not caught up with a newly created enrollment.
+    // The StudentBatch roster is the source of truth whenever it loads, even when it is empty:
+    // the KPI, the Students tab heading and the table all read it, so they cannot disagree.
+    // The mentor-dashboard student list is only a fallback when the roster request fails.
+    const rosterLoaded = studentsResult.status === "fulfilled";
     const response = rosterResponse || {};
-    const rows = rosterRows.length ? rosterRows : fallbackRows;
+    const rows = rosterLoaded ? rosterRows : fallbackRows;
     if (studentsResult.status === "fulfilled" || fallbackRows.length) {
       setStudents(rows.map(toMentorBatchStudent));
       // The mentor-scoped roster endpoint is authoritative for assigned batches.
@@ -148,11 +149,10 @@ export default function MentorBatchWorkspace() {
         startDate: response.startDate ?? current?.startDate ?? batchFromList?.startDate,
         endDate: response.endDate ?? current?.endDate ?? batchFromList?.endDate,
         capacity: Number(response.capacity ?? current?.capacity ?? batchFromList?.capacity ?? 0),
-        enrolledStudents: Number(batchFromList?.studentCount ?? batchFromList?.studentsCount ?? batchFromList?.enrolledStudents ?? response.enrolledStudents ?? rows.length),
-        availableSeats: Number(response.availableSeats ?? current?.availableSeats ?? Math.max(0, Number(response.capacity ?? current?.capacity ?? batchFromList?.capacity ?? 0) - rows.length)),
+        enrolledStudents: rows.length,
+        availableSeats: Math.max(0, Number(response.capacity ?? current?.capacity ?? batchFromList?.capacity ?? 0) - rows.length),
       }));
       setBatchError("");
-      if (import.meta.env.DEV && Number(response.enrolledStudents ?? rows.length) !== rows.length) console.warn(`[MentorBatchWorkspace] Batch ${batchId} count mismatch: enrolledStudents=${response.enrolledStudents}, students=${rows.length}`);
     } else { setStudents([]); setStudentsError("Unable to load students."); }
     setLoading(false);
   }, [batchId, user]);

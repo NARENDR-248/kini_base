@@ -1,4 +1,6 @@
 import axios from 'axios'
+import toast from 'react-hot-toast'
+import { getDeviceId, rememberDeviceId, STAFF_DEVICE_PATHS, STUDENT_SIGN_IN_PATHS } from './studentSession'
 
 let authRedirectInProgress = false
 
@@ -16,7 +18,7 @@ const isPublicAppPage = (pathname) => [
   '/', '/home', '/courses', '/career', '/about', '/contact', '/features',
   '/blog', '/mentors', '/enroll', '/admissions', '/alumni', '/upskill-program',
   // Guest checkout: a visitor buys courses before they have an account.
-  '/enrollment', '/cart', '/activate-account',
+  '/enrollment', '/cart', '/activate-account', '/register-institute', '/activate-institute',
 ].some((path) => pathname === path || (path !== '/' && pathname.startsWith(`${path}/`)))
 
 const AUTH_STORAGE_KEYS = [
@@ -100,7 +102,15 @@ apiClient.interceptors.request.use((config) => {
   // endpoint that is otherwise token-scoped (the public course catalogue).
   const isPublicAuthRequest = config.skipAuth === true || PUBLIC_AUTH_PATHS.some((path) => requestPath.endsWith(path))
 
-  if (token && !isPublicAuthRequest) config.headers.Authorization = `Bearer ${token}`
+  // bearerToken: an explicit short-lived token (Super Admin two-step sign-in)
+  // that must be sent instead of the stored session token.
+  // Phase 7I: student sign-ins carry this browser's server-issued device id (history only; not a credential).
+  // HRMS Phase 1 (D8): staff sign-in and attendance requests carry it too (approved devices for check-in).
+  const deviceId = [...STUDENT_SIGN_IN_PATHS, ...STAFF_DEVICE_PATHS].some((path) => requestPath.endsWith(path)) ? getDeviceId() : null
+  if (deviceId) config.headers['X-Device-Id'] = deviceId
+
+  if (config.bearerToken) config.headers.Authorization = `Bearer ${config.bearerToken}`
+  else if (token && !isPublicAuthRequest) config.headers.Authorization = `Bearer ${token}`
   else if (isPublicAuthRequest) delete config.headers.Authorization
 
   if (import.meta.env.DEV && (requestPath.startsWith('/api/Permission/') || requestPath.startsWith('/api/EmployeeAttendance'))) {
@@ -136,10 +146,25 @@ apiClient.interceptors.response.use(
       console.error('[API] HTML instead of JSON', { url: `${response.config?.baseURL || ''}${response.config?.url || ''}`, status: response.status })
       return Promise.reject(error)
     }
+    // Phase 7I: keep the device id a student sign-in returns, and say so when it signed another device out.
+    const responsePath = String(response.config?.url || '').split('?')[0]
+    if (STAFF_DEVICE_PATHS.some((path) => responsePath.endsWith(path))) {
+      const body = response.data?.data ?? response.data
+      rememberDeviceId(body?.deviceId ?? body?.security?.deviceId)
+    }
+    if ([...STUDENT_SIGN_IN_PATHS, STAFF_DEVICE_PATHS[0]].some((path) => responsePath.endsWith(path))) {
+      const body = response.data?.data ?? response.data?.Data ?? response.data
+      rememberDeviceId(body?.deviceId ?? body?.DeviceId)
+      if (body?.previousSessionEnded === true || body?.PreviousSessionEnded === true) {
+        toast('You were signed out on your other device. Only one device can use your account at a time.', { icon: '🔒', duration: 6000 })
+      }
+    }
     return response
   },
   (error) => {
     const requestPath = String(error.config?.url || '').split('?')[0]
+    // D8: a refused check-in from a browser that had no device id carries the one the server just issued.
+    if (STAFF_DEVICE_PATHS.some((path) => requestPath.endsWith(path))) rememberDeviceId(error.response?.data?.details?.deviceId)
     if (import.meta.env.DEV && (requestPath.startsWith('/api/Permission/') || requestPath.startsWith('/api/EmployeeAttendance'))) {
       console.group(requestPath.startsWith('/api/Permission/') ? '[Permission API Error]' : '[EmployeeAttendance API Error]')
       console.log('Status:', error.response?.status)
@@ -155,7 +180,10 @@ apiClient.interceptors.response.use(
     // one action: the session is ended only if the token itself has expired,
     // otherwise the caller shows the error and the student stays signed in.
     const authRedirectMode = error.config?.skipAuthRedirect
-    const skipAuthRedirect = authRedirectMode === 'unless-expired' ? !isStoredSessionExpired() : Boolean(authRedirectMode)
+    // Phase 7I: the server says this student session is over (another device, idle, ended): always sign out.
+    const sessionStatus = error.response?.status === 401 ? error.response?.headers?.['x-session-status'] : null
+    const skipAuthRedirect = sessionStatus ? false
+      : authRedirectMode === 'unless-expired' ? !isStoredSessionExpired() : Boolean(authRedirectMode)
     const pathname = window.location.pathname
     const isLoginPage = pathname === '/login' || pathname.endsWith('/login') || pathname.endsWith('/register') || pathname === '/signup' || pathname.startsWith('/forgot-password') || pathname.startsWith('/otp-verification') || pathname.startsWith('/reset-password')
     const visitorIsOnPublicPage = isPublicAppPage(pathname)
@@ -170,7 +198,13 @@ apiClient.interceptors.response.use(
     if (error.response?.status === 401 && !isDemoSession && !skipAuthRedirect && !isPublicAuthRequest && !isLoginPage && !visitorIsOnPublicPage && !authRedirectInProgress) {
       authRedirectInProgress = true
       clearAuthentication()
-      window.location.replace(pathname.startsWith('/organization') ? '/organization/login' : '/login')
+      // Super Admins go back to their own sign-in page, which says why.
+      const isSuperAdminApp = pathname.startsWith('/super-admin') || pathname.startsWith('/superadmin')
+      const superAdminReason = error.response?.data?.code === 'ACCOUNT_INACTIVE' ? 'inactive' : 'expired'
+      window.location.replace(isSuperAdminApp
+        ? `/super-admin/login?session=${superAdminReason}`
+        : sessionStatus ? `/login?session=${encodeURIComponent(sessionStatus)}`
+          : pathname.startsWith('/organization') ? '/organization/login' : '/login')
     }
 
     return Promise.reject(error)

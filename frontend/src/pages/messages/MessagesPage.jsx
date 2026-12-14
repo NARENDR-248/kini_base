@@ -2,36 +2,51 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   ArrowLeft,
+  BookOpen,
+  Boxes,
+  CalendarDays,
   CheckCheck,
-  ListFilter,
   ChevronRight,
+  Filter,
+  Image as ImageIcon,
   Loader2,
+  Megaphone,
   MessageSquare,
-  MoreVertical,
   Paperclip,
-  Phone,
   Plus,
   Search,
   Send,
   Smile,
   UserRound,
-  Video,
   X,
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { useMentorStudents } from "../../features/mentor/hooks/useMentorStudents";
 import { useConversations } from "../../shared/hooks/useConversations";
 import { useConversationMessages } from "../../shared/hooks/useConversationMessages";
+import { highlightedMessageClass, useConversationDeepLink, useMessageHighlight } from "../../shared/hooks/useConversationDeepLink";
 import { sendMessage as sendMessageApi } from "../../shared/services/chatService";
 import ChatAttachmentCard from "../../shared/components/ChatAttachmentCard";
-import MentorPageHeader from "../../features/mentor/components/MentorPageHeader";
-import { MessagesArt } from "../../features/mentor/components/MentorHeroArt";
+import { useAuth } from "../../shared/hooks/useAuth";
 import { chatErrorMessage } from "../../shared/utils/chatErrors";
 
 // The paperclip in the message composer accepts backend-agnostic file types;
 // the backend's own 413/415 responses (handled in handleAttach below) are
 // the real limit, this is just a sane client-side prompt.
 const MAX_ATTACHMENT_MB = 25;
+
+// "All" and "Students" both list the mentor's student conversations, the only
+// kind the Chat API has; "Mentors" and "System" have no conversations yet.
+const TABS = [
+  { id: "All" },
+  { id: "Students", icon: UserRound },
+  { id: "Mentors", icon: UserRound },
+  { id: "System", icon: Boxes },
+];
+const listsConversations = (tab) => tab === "All" || tab === "Students";
+
+const initialsOf = (name) =>
+  String(name ?? "").trim().split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
 
 // Every conversation and message on this page comes from the real Chat API
 // (GET/POST /api/v1/chat/conversations, GET/POST .../messages, PUT .../read).
@@ -76,9 +91,9 @@ function ConversationItem({ item, active, onSelect }) {
       type="button"
       onClick={() => onSelect(item)}
       aria-current={active ? "true" : undefined}
-      className={`w-full border-b border-[#EEF2F7] px-4 py-3.5 text-left transition ${active ? "border-l-4 border-l-[#2563EB] bg-[#EEF4FF] pl-3" : "hover:bg-[#F7FAFD]"}`}
+      className={`relative w-full px-4 py-3.5 text-left transition ${active ? "rounded-xl bg-[#DCE9FD] before:absolute before:inset-y-0 before:left-0 before:w-1 before:rounded-l-xl before:bg-[#1668E3]" : "border-b border-[#EEF2F7] hover:bg-[#F7FAFD]"}`}
     >
-      <div className="flex items-start gap-3.5">
+      <div className="flex items-center gap-3.5">
         <span
           className="grid h-12 w-12 shrink-0 place-items-center rounded-full text-sm font-bold text-white"
           style={{ backgroundColor: avatarColor(item.studentId ?? item.id) }}
@@ -87,14 +102,14 @@ function ConversationItem({ item, active, onSelect }) {
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex items-center justify-between gap-2">
-            <span className="truncate text-[15px] font-bold text-[#102A43]">{item.name}</span>
-            {item.lastMessageAt && <span className="shrink-0 text-xs text-[#64748B]">{formatListTimestamp(item.lastMessageAt)}</span>}
+            <span className="truncate text-[15px] font-bold text-[#0F2A4A]">{item.name}</span>
+            {item.lastMessageAt && <span className="shrink-0 text-xs text-[#475569]">{formatListTimestamp(item.lastMessageAt)}</span>}
           </div>
-          <p className="mt-0.5 truncate text-[13px] text-[#64748B]">{item.batch || item.email || "—"}</p>
+          <p className="mt-0.5 truncate text-[13px] text-[#475569]">{item.batch || item.email || "—"}</p>
           <div className="mt-0.5 flex items-center justify-between gap-2">
-            <p className={`truncate text-[13px] ${item.unreadCount > 0 ? "font-semibold text-[#102A43]" : "text-[#475569]"}`}>{item.lastMessage || "No messages yet"}</p>
+            <p className={`truncate text-[13px] ${item.unreadCount > 0 ? "font-semibold text-[#0F2A4A]" : "text-[#334155]"}`}>{item.lastMessage || "No messages yet"}</p>
             {item.unreadCount > 0 ? (
-              <span className="grid h-6 min-w-6 shrink-0 place-items-center rounded-full bg-[#2563EB] px-1.5 text-[11px] font-bold text-white">
+              <span className="grid h-6 min-w-6 shrink-0 place-items-center rounded-full bg-[#1668E3] px-1.5 text-[11px] font-bold text-white">
                 {item.unreadCount}
               </span>
             ) : null}
@@ -121,23 +136,28 @@ function ConversationSkeleton() {
   );
 }
 
-function MessageBubble({ message, onDeleteAttachment, peer }) {
+function MessageBubble({ message, onDeleteAttachment, peer, self }) {
   const outgoing = message.outgoing;
+  const meta = (tone) => (
+    <span className={`flex shrink-0 items-center gap-1 text-[11px] leading-none ${tone}`}>
+      {message.time}
+      {outgoing && <CheckCheck className={`h-3.5 w-3.5 ${message.read ? "opacity-100" : "opacity-55"}`} aria-label={message.read ? "Read" : "Sent"} />}
+    </span>
+  );
   return (
-    <div className={`flex gap-3 ${outgoing ? "justify-end" : "justify-start"}`}>
+    <div className={`flex items-start gap-3 ${outgoing ? "justify-end" : "justify-start"}`}>
       {!outgoing && peer && (
-        <span className="mt-0.5 grid h-11 w-11 shrink-0 place-items-center rounded-full text-sm font-bold text-white" style={{ backgroundColor: peer.color }}>{peer.initials}</span>
+        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-xs font-bold text-white" style={{ backgroundColor: peer.color }}>{peer.initials}</span>
       )}
-      <div className={`max-w-[78%] sm:max-w-[68%] ${outgoing ? "items-end" : "items-start"} flex flex-col gap-1`}>
+      <div className={`flex max-w-[78%] flex-col gap-1 sm:max-w-[66%] ${outgoing ? "items-end" : "items-start"}`}>
         {message.text && (
           <div
-            className={`rounded-2xl px-3.5 py-2.5 text-sm leading-6 ${
-              outgoing
-                ? "rounded-br-md bg-[#5b9df5] text-[15px] text-white shadow-sm"
-                : "rounded-bl-md border border-[#E8EEF5] bg-white text-[15px] text-[#102A43] shadow-sm"
+            className={`flex flex-wrap items-end justify-end gap-x-4 gap-y-1 rounded-2xl px-4 py-2.5 shadow-[0_2px_8px_rgba(15,42,74,.08)] ${
+              outgoing ? "rounded-tr-md bg-[#1668E3] text-white" : "rounded-tl-md bg-white text-[#0F2A4A]"
             }`}
           >
-            {message.text}
+            <p className="min-w-0 flex-1 whitespace-pre-wrap text-[15px] leading-6">{message.text}</p>
+            {meta(outgoing ? "text-white/90" : "text-[#475569]")}
           </div>
         )}
         {message.attachment && (
@@ -147,11 +167,11 @@ function MessageBubble({ message, onDeleteAttachment, peer }) {
             onDelete={onDeleteAttachment ? () => onDeleteAttachment(message.attachment.attachmentId) : undefined}
           />
         )}
-        <div className={`flex items-center gap-1 px-1 text-xs text-[#64748B] ${outgoing ? "flex-row-reverse" : ""}`}>
-          <span>{message.time}</span>
-          {outgoing && <CheckCheck className={`h-3.5 w-3.5 ${message.read ? "text-[#2563EB]" : "text-[#CBD5E1]"}`} />}
-        </div>
+        {!message.text && <div className="px-1">{meta(outgoing ? "text-[#1668E3]" : "text-[#475569]")}</div>}
       </div>
+      {outgoing && self && (
+        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full border-2 border-[#34C39A] bg-[#E6F7F1] text-xs font-bold text-[#0F2A4A]">{self}</span>
+      )}
     </div>
   );
 }
@@ -235,6 +255,8 @@ function StudentProfilePanel({ student, onClose, onViewProfile }) {
 
 export default function MessagesPage() {
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const selfInitials = initialsOf(user?.fullName || user?.name || [user?.firstName, user?.lastName].filter(Boolean).join(" "));
   const [searchParams, setSearchParams] = useSearchParams();
   const { students, loading: studentsLoading } = useMentorStudents();
   const {
@@ -271,11 +293,11 @@ export default function MessagesPage() {
   // create one via POST, but only for a student actually in the mentor's own
   // roster. An id that never resolves simply never opens a chat.
   const [pendingStudentId, setPendingStudentId] = useState(() => searchParams.get("studentId"));
-  const [tab, setTab] = useState("Students");
+  const [tab, setTab] = useState("All");
   const [filter, setFilter] = useState("");
   const [draft, setDraft] = useState("");
   const [drawer, setDrawer] = useState(null);
-  const [mobileView, setMobileView] = useState(() => (searchParams.get("studentId") ? "chat" : "list")); // list | chat
+  const [mobileView, setMobileView] = useState(() => (searchParams.get("studentId") || searchParams.get("conversationId") ? "chat" : "list")); // list | chat
   // On-demand only — opened by clicking the chat header's student identity,
   // never shown permanently, and always closed on conversation switch.
   const [isStudentDetailsOpen, setIsStudentDetailsOpen] = useState(false);
@@ -311,6 +333,23 @@ export default function MessagesPage() {
     return () => { cancelled = true; };
   }, [pendingStudentId, conversations, conversationsLoading, students, studentsLoading, startConversation]);
 
+  // ?conversationId= (chat notifications, direct links, refresh) opens that
+  // exact conversation; ?messageId= is highlighted once its messages load.
+  const { highlightMessageId, clearHighlight } = useConversationDeepLink({
+    conversations,
+    loading: conversationsLoading,
+    reload: reloadConversations,
+    onOpen: (conversation) => {
+      setActiveConversationId(conversation.conversationId);
+      setPendingStudentId(null);
+      setTab("All");
+      setFilter("");
+      setMobileView("chat");
+      setIsStudentDetailsOpen(false);
+    },
+    onUnavailable: () => setMobileView("list"),
+  });
+
   useEffect(() => {
     if (!isStudentDetailsOpen) return;
     const onKeyDown = (event) => {
@@ -336,17 +375,32 @@ export default function MessagesPage() {
     removeAttachment,
   } = useConversationMessages(active?.conversationId ?? null, markLocalRead, "mentor");
   const fileInputRef = useRef(null);
+  const imageInputRef = useRef(null);
+  const draftRef = useRef(null);
 
+  const latestMessageId = messages[messages.length - 1]?.id ?? null;
   useEffect(() => {
+    if (highlightMessageId != null) return;
     try {
       endRef.current?.scrollIntoView?.({ behavior: "smooth", block: "end" });
     } catch {
       // The conversation remains usable even if scrolling is unavailable.
     }
-  }, [messages]);
+    // Deliberately not keyed on highlightMessageId: clearing the highlight
+    // must leave the user at the linked message.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [latestMessageId, messages.length]);
+
+  useMessageHighlight({
+    messageId: highlightMessageId,
+    conversationId: active?.conversationId ?? null,
+    messages,
+    loading: messagesLoading,
+    onDone: clearHighlight,
+  });
 
   const visible = useMemo(() => {
-    if (tab !== "Students") return [];
+    if (!listsConversations(tab)) return [];
     const query = filter.trim().toLowerCase();
     if (!query) return conversationItems;
     return conversationItems.filter((item) =>
@@ -367,6 +421,9 @@ export default function MessagesPage() {
     setSearchParams((current) => {
       const next = new URLSearchParams(current);
       next.set("studentId", item.studentId);
+      // Keep the conversation itself in the URL so a refresh reopens it.
+      next.set("conversationId", item.conversationId);
+      next.delete("messageId");
       return next;
     }, { replace: true });
   };
@@ -390,6 +447,11 @@ export default function MessagesPage() {
   const handleAttachClick = () => {
     if (!active || uploading) return;
     fileInputRef.current?.click();
+  };
+  // Same upload path as the paperclip, with the picker limited to images.
+  const handleImageClick = () => {
+    if (!active || uploading) return;
+    imageInputRef.current?.click();
   };
 
   const handleFileSelected = async (event) => {
@@ -431,60 +493,67 @@ export default function MessagesPage() {
     navigate(`/mentor/students/${studentId}`);
   };
 
-  return (
-    <div className="chat-page flex min-h-0 flex-1 flex-col gap-3">
-      <MentorPageHeader
-        icon={MessageSquare}
-        title="Messages"
-        subtitle="Connect, learn and grow together with your students."
-        tagline={["Better", "Conversation", { text: "Brighter Futures", accent: true }]}
-        art={<MessagesArt />}
-        className="!mb-0"
-      />
+  const showsConversations = listsConversations(tab);
+  const iconButton = "grid h-11 w-11 shrink-0 place-items-center rounded-xl text-[#0F2A4A] transition hover:bg-[#EEF4FD] disabled:cursor-not-allowed disabled:opacity-40";
 
-      <div className="chat-workspace grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-hidden lg:grid-cols-[minmax(280px,320px)_minmax(0,1fr)] xl:grid-cols-[minmax(300px,340px)_minmax(0,1fr)]">
+  return (
+    <div className="chat-page flex min-h-0 flex-1 flex-col">
+      <div className="chat-workspace grid min-h-0 flex-1 grid-cols-1 gap-3.5 overflow-hidden lg:grid-cols-[minmax(300px,360px)_minmax(0,1fr)]">
         {/* B. Conversation list. A plain <div>, not <aside> — this app has a
             global stylesheet rule that forces any <aside> to the navy
             sidebar's colors (background #133B5D, white text), meant for the
             real navigation rail. */}
-        <div className={`${mobileView === "chat" ? "hidden" : "flex"} chat-conversation-sidebar min-h-0 min-w-0 overflow-hidden w-full flex-col rounded-2xl border border-[#E2E8F0] bg-white shadow-[0_4px_16px_rgba(15,42,74,.05)] lg:flex`}>
-          <div className="p-3">
-            <button
-              onClick={() => setDrawer("message")}
-              className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#F7A631] to-[#F2701E] px-3 text-[15px] font-bold text-white shadow-[0_10px_20px_-12px_rgba(242,112,30,.9)] transition hover:brightness-105"
-            >
-              <Plus className="h-5 w-5" />
-              New Message
-            </button>
-            <div className="mt-3 flex gap-2">
+        <div className={`${mobileView === "chat" ? "hidden" : "flex"} chat-conversation-sidebar min-h-0 min-w-0 w-full flex-col overflow-hidden rounded-2xl bg-white shadow-[0_6px_24px_rgba(15,42,74,.07)] lg:flex`}>
+          <div className="space-y-4 px-4 pb-3 pt-5">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h1 className="flex items-center gap-2.5 text-[22px] font-extrabold leading-tight text-[#0F2A4A]">
+                  <MessageSquare className="h-6 w-6 shrink-0 text-[#1668E3]" />
+                  Messages
+                </h1>
+                <p className="mt-1.5 text-sm text-[#334155]">Connect, learn and grow together.</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDrawer("message")}
+                className="inline-flex h-11 shrink-0 items-center gap-2 rounded-xl bg-[#1668E3] px-4 text-sm font-bold text-white shadow-[0_10px_20px_-12px_rgba(22,104,227,.9)] transition hover:bg-[#125AC8]"
+              >
+                <Plus className="h-4 w-4" />
+                New Message
+              </button>
+            </div>
+            <div className="flex gap-2.5">
               <label className="relative block min-w-0 flex-1">
-                <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748B]" />
+                <Search className="pointer-events-none absolute left-3.5 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-[#0F2A4A]" />
                 <input
                   value={filter}
                   onChange={(e) => setFilter(e.target.value)}
-                  placeholder="Search students, messages..."
+                  placeholder="Search conversations..."
                   aria-label="Search conversations"
-                  className="h-11 w-full rounded-xl border border-[#E2E8F0] bg-white pl-10 pr-3 text-sm outline-none focus:border-[#2563EB]"
+                  className="h-11 w-full rounded-xl border border-[#E2E8F0] bg-[#F6F8FB] pl-11 pr-3 text-sm text-[#0F2A4A] outline-none placeholder:text-[#475569] focus:border-[#1668E3] focus:bg-white"
                 />
               </label>
-              <button type="button" onClick={() => setFilter("")} title="Clear search" aria-label="Clear search" className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-[#E2E8F0] bg-white text-[#475569] hover:bg-[#F7FAFD]"><ListFilter className="h-4 w-4" /></button>
+              <button type="button" onClick={() => setFilter("")} title="Clear search" aria-label="Clear search" className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-[#E2E8F0] bg-white text-[#0F2A4A] hover:bg-[#F7FAFD]"><Filter className="h-[18px] w-[18px]" /></button>
+            </div>
+            <div className="flex items-center gap-1 overflow-x-auto" role="group" aria-label="Conversation type">
+              {TABS.map(({ id, icon: Icon }) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={tab === id}
+                  onClick={() => setTab(id)}
+                  className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold transition ${tab === id ? "bg-[#1668E3] text-white" : "text-[#0F2A4A] hover:bg-[#EEF4FD]"}`}
+                >
+                  {Icon && <Icon className="h-4 w-4" />}
+                  {id}
+                </button>
+              ))}
             </div>
           </div>
-          <div className="flex border-b border-[#E2E8F0] px-3">
-            {["Students", "Mentors", "System"].map((item) => (
-              <button
-                key={item}
-                onClick={() => setTab(item)}
-                className={`flex-1 border-b-2 px-1 py-3 text-sm font-bold transition ${tab === item ? "border-[#2563EB] text-[#2563EB]" : "border-transparent text-[#64748B] hover:text-[#102A43]"}`}
-              >
-                {item}
-              </button>
-            ))}
-          </div>
-          <div className="chat-conversation-list min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
-            {tab === "Students" && conversationsLoading ? (
+          <div className="chat-conversation-list min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-1">
+            {showsConversations && conversationsLoading ? (
               <ConversationSkeleton />
-            ) : tab === "Students" && conversationsError ? (
+            ) : showsConversations && conversationsError ? (
               <div className="flex flex-col items-center gap-2 px-4 py-8 text-center">
                 <p className="text-xs font-semibold text-[#DC2626]">Unable to load conversations</p>
                 <p className="text-[11px] text-[#94A3B8]">Please try again.</p>
@@ -496,7 +565,7 @@ export default function MessagesPage() {
                   Retry
                 </button>
               </div>
-            ) : tab === "Students" && conversationItems.length === 0 ? (
+            ) : showsConversations && conversationItems.length === 0 ? (
               <div className="px-4 py-8 text-center">
                 {students.length === 0 ? (
                   <>
@@ -518,66 +587,64 @@ export default function MessagesPage() {
               ))
             )}
           </div>
-          {tab === "Students" && (
+          {showsConversations && (
             <button
+              type="button"
               onClick={() => setDrawer("announcement")}
-              className="m-3 rounded-lg border border-[#BFDBFE] bg-[#EFF6FF] px-3 py-2 text-xs font-semibold text-[#2563EB]"
+              className="m-4 flex h-14 items-center gap-3 rounded-xl border border-[#BFD6FA] bg-[#F3F8FF] px-4 text-left text-[15px] font-bold text-[#0F4FB8] transition hover:bg-[#E8F1FF]"
             >
-              Send batch announcement
+              <Megaphone className="h-5 w-5 shrink-0 text-[#1668E3]" />
+              <span className="min-w-0 flex-1 truncate">Send Batch Announcement</span>
+              <ChevronRight className="h-5 w-5 shrink-0 text-[#1668E3]" />
             </button>
           )}
         </div>
 
-        {/* C. Main chat panel */}
-        <main className={`${mobileView === "list" ? "hidden" : "flex"} chat-conversation min-h-0 overflow-hidden min-w-0 flex-col rounded-2xl border border-[#E2E8F0] bg-white shadow-[0_4px_16px_rgba(15,42,74,.05)] lg:flex`}>
-          <header className="flex items-center justify-between gap-3 border-b border-[#E2E8F0] px-5 py-4">
-            <div className="flex min-w-0 items-center gap-3">
+        {/* C. Main chat panel. A <section>, not a nested <main>: the mentor
+            theme repaints every `main > div`, which would flatten the chat
+            background. */}
+        <section aria-label="Conversation" className={`${mobileView === "list" ? "hidden" : "flex"} chat-conversation min-h-0 min-w-0 flex-col gap-3 overflow-hidden lg:flex`}>
+          <header className="flex items-center gap-3 rounded-2xl bg-white px-4 py-3.5 shadow-[0_6px_24px_rgba(15,42,74,.07)]">
+            <button
+              type="button"
+              onClick={() => setMobileView("list")}
+              aria-label="Back to conversations"
+              className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-[#475569] hover:bg-[#F1F5F9] lg:hidden"
+            >
+              <ArrowLeft className="h-4 w-4" />
+            </button>
+            {active ? (
               <button
                 type="button"
-                onClick={() => setMobileView("list")}
-                aria-label="Back to conversations"
-                className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-[#64748B] hover:bg-[#F1F5F9] lg:hidden"
+                onClick={() => setIsStudentDetailsOpen(true)}
+                title="Open student details"
+                className="flex min-w-0 items-center gap-4 rounded-xl px-1 py-0.5 text-left transition hover:bg-[#F7FAFD]"
               >
-                <ArrowLeft className="h-4 w-4" />
-              </button>
-              {active ? (
-                <button
-                  type="button"
-                  onClick={() => setIsStudentDetailsOpen(true)}
-                  title="Open student details"
-                  className="flex min-w-0 items-center gap-3 rounded-lg px-1 py-0.5 text-left transition hover:bg-[#F7FAFD]"
+                <span
+                  className="grid h-14 w-14 shrink-0 place-items-center rounded-full text-lg font-bold text-white"
+                  style={{ backgroundColor: avatarColor(active.studentId ?? active.id) }}
                 >
-                  <span
-                    className="grid h-14 w-14 shrink-0 place-items-center rounded-full text-base font-bold text-white"
-                    style={{ backgroundColor: avatarColor(active.studentId ?? active.id) }}
-                  >
-                    {active.initials}
-                  </span>
-                  <div className="min-w-0">
-                    <h2 className="truncate text-lg font-bold text-[#102A43]">{active.name}</h2>
-                    <p className="truncate text-sm text-[#64748B]">{active.batch}</p>
-                  </div>
-                </button>
-              ) : (
-                <p className="text-sm font-semibold text-[#94A3B8]">No conversation selected</p>
-              )}
-            </div>
-            {active && (
-              <div className="flex shrink-0 items-center gap-2.5">
-                <button type="button" title="Call" onClick={() => toast("Starting a call…")} className="grid h-12 w-12 place-items-center rounded-xl border border-[#E2E8F0] bg-white text-[#133b5d] shadow-sm hover:bg-[#F7FAFD]">
-                  <Phone className="h-4 w-4" />
-                </button>
-                <button type="button" title="Video call" onClick={() => toast("Starting a video call…")} className="grid h-12 w-12 place-items-center rounded-xl border border-[#E2E8F0] bg-white text-[#133b5d] shadow-sm hover:bg-[#F7FAFD]">
-                  <Video className="h-4 w-4" />
-                </button>
-                <button type="button" title="More options" onClick={() => toast("More options coming soon.")} className="grid h-12 w-12 place-items-center rounded-xl border border-[#E2E8F0] bg-white text-[#133b5d] shadow-sm hover:bg-[#F7FAFD]">
-                  <MoreVertical className="h-4 w-4" />
-                </button>
-              </div>
+                  {active.initials}
+                </span>
+                <div className="min-w-0">
+                  <h2 className="truncate text-xl font-extrabold text-[#0F2A4A]">{active.name}</h2>
+                  <p className="mt-1 flex min-w-0 items-center gap-2.5 text-sm text-[#0F2A4A]">
+                    <span className="inline-flex shrink-0 items-center gap-1.5"><UserRound className="h-4 w-4" />Student</span>
+                    {active.batch && (
+                      <>
+                        <span className="h-4 w-px shrink-0 bg-[#CBD5E1]" aria-hidden="true" />
+                        <span className="inline-flex min-w-0 items-center gap-1.5"><BookOpen className="h-4 w-4 shrink-0" /><span className="truncate">{active.batch}</span></span>
+                      </>
+                    )}
+                  </p>
+                </div>
+              </button>
+            ) : (
+              <p className="py-3.5 text-sm font-semibold text-[#64748B]">No conversation selected</p>
             )}
           </header>
 
-          <div className="chat-history min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain bg-[#F5F8FC] bg-[radial-gradient(#dfe7f2_1px,transparent_1px)] [background-size:22px_22px] p-4 sm:p-6">
+          <div className="chat-history min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain rounded-2xl bg-[#EEF3FA] bg-[radial-gradient(#dbe5f2_1px,transparent_1px)] [background-size:22px_22px] p-4 sm:p-6">
             {!active ? (
               <div className="grid h-full place-items-center text-center">
                 <div className="flex flex-col items-center">
@@ -589,26 +656,35 @@ export default function MessagesPage() {
                 </div>
               </div>
             ) : messagesLoading ? (
-              <div className="grid h-full place-items-center text-center text-sm text-[#94A3B8]">Loading messages...</div>
+              <div className="grid h-full place-items-center text-center text-sm text-[#64748B]">Loading messages...</div>
             ) : messagesError ? (
               <div className="grid h-full place-items-center text-center">
                 <p className="text-sm font-semibold text-[#DC2626]">Unable to load messages</p>
-                <p className="mt-1 text-xs text-[#94A3B8]">Please try again.</p>
+                <p className="mt-1 text-xs text-[#64748B]">Please try again.</p>
               </div>
             ) : messages.length === 0 ? (
-              <div className="grid h-full place-items-center text-center text-sm text-[#94A3B8]">
+              <div className="grid h-full place-items-center text-center text-sm text-[#64748B]">
                 No messages yet. Say hello to get the conversation started.
               </div>
             ) : (
-              <div className="space-y-3">
+              <div className="space-y-4">
                 {messages.map((message, index) => {
                   const showDate = index === 0 || messages[index - 1].date !== message.date;
                   return (
-                    <div key={message.id ?? index}>
+                    <div
+                      key={message.id ?? index}
+                      data-message-id={message.id}
+                      className={highlightMessageId != null && String(message.id) === String(highlightMessageId) ? highlightedMessageClass : undefined}
+                    >
                       {showDate && message.date && (
-                        <div className="my-4 text-center"><span className="inline-block rounded-lg border border-[#E8EEF5] bg-white px-4 py-1.5 text-[13px] font-semibold text-[#475569] shadow-sm">{message.date}</span></div>
+                        <div className="mb-6 mt-1 flex justify-center">
+                          <span className="inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-sm font-bold text-[#0F2A4A] shadow-[0_2px_10px_rgba(15,42,74,.08)]">
+                            <CalendarDays className="h-4 w-4" />
+                            {message.date}
+                          </span>
+                        </div>
                       )}
-                      <MessageBubble message={message} onDeleteAttachment={handleDeleteAttachment} peer={{ initials: active.initials, color: avatarColor(active.studentId ?? active.id) }} />
+                      <MessageBubble message={message} onDeleteAttachment={handleDeleteAttachment} peer={{ initials: active.initials, color: avatarColor(active.studentId ?? active.id) }} self={selfInitials} />
                     </div>
                   );
                 })}
@@ -617,56 +693,54 @@ export default function MessagesPage() {
             <div ref={endRef} />
           </div>
 
-          <footer className="chat-composer shrink-0 border-t border-[#E2E8F0] px-4 py-3.5">
-            <div className="flex items-center gap-2">
-              <input
-                ref={fileInputRef}
-                type="file"
-                className="hidden"
-                onChange={handleFileSelected}
-                aria-hidden="true"
-                tabIndex={-1}
+          <footer className="chat-composer shrink-0 rounded-2xl bg-white px-3 pt-3 shadow-[0_6px_24px_rgba(15,42,74,.07)]">
+            <div className="flex items-end gap-1.5">
+              <input ref={fileInputRef} type="file" className="hidden" onChange={handleFileSelected} aria-hidden="true" tabIndex={-1} />
+              <input ref={imageInputRef} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={handleFileSelected} aria-hidden="true" tabIndex={-1} />
+              <button type="button" onClick={handleAttachClick} disabled={!active || uploading} className={iconButton} title="Attach file" aria-label="Attach file">
+                {uploading ? <Loader2 className="h-5 w-5 animate-spin" /> : <Paperclip className="h-5 w-5" />}
+              </button>
+              <button type="button" onClick={handleImageClick} disabled={!active || uploading} className={iconButton} title="Send image" aria-label="Send image">
+                <ImageIcon className="h-5 w-5" />
+              </button>
+              <button
+                type="button"
+                title="Emoji"
+                onClick={() => { setDraft((value) => `${value}😊`); draftRef.current?.focus(); }}
+                disabled={!active}
+                aria-label="Insert emoji"
+                className={iconButton}
+              >
+                <Smile className="h-5 w-5" />
+              </button>
+              <textarea
+                ref={draftRef}
+                value={draft}
+                rows={1}
+                onChange={(e) => setDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
+                  e.preventDefault();
+                  handleSend();
+                }}
+                disabled={!active}
+                aria-label="Message"
+                placeholder={active ? "Type a message..." : "Select a conversation to start messaging"}
+                className="ml-1 max-h-32 min-h-11 min-w-0 flex-1 resize-none rounded-xl border border-[#E2E8F0] bg-white px-4 py-2.5 text-[15px] leading-6 text-[#0F2A4A] outline-none [field-sizing:content] placeholder:text-[#475569] focus:border-[#1668E3] focus:ring-2 focus:ring-[#1668E3]/10 disabled:cursor-not-allowed disabled:opacity-60"
               />
               <button
-                onClick={handleAttachClick}
-                disabled={!active || uploading}
-                className="grid h-12 w-12 shrink-0 place-items-center rounded-xl border border-[#E2E8F0] bg-white text-[#475569] hover:bg-[#F1F5F9] disabled:cursor-not-allowed disabled:opacity-40"
-                title="Attach file"
-                aria-label="Attach file"
-              >
-                {uploading ? <Loader2 className="h-4.5 w-4.5 animate-spin" /> : <Paperclip className="h-4.5 w-4.5" />}
-              </button>
-              <div className="relative min-w-0 flex-1">
-                <input
-                  value={draft}
-                  onChange={(e) => setDraft(e.target.value)}
-                  onKeyDown={(e) => e.key === "Enter" && handleSend()}
-                  disabled={!active}
-                  placeholder={active ? "Type a message..." : "Select a conversation to start messaging"}
-                  className="h-12 w-full rounded-xl border border-[#E2E8F0] bg-white pl-4 pr-12 text-[15px] outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/10 disabled:cursor-not-allowed disabled:opacity-60"
-                />
-                <button
-                  type="button"
-                  title="Emoji"
-                  onClick={() => setDraft((value) => `${value}😊`)}
-                  disabled={!active}
-                  aria-label="Insert emoji"
-                  className="absolute right-2 top-1/2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-lg text-[#94A3B8] hover:bg-white hover:text-[#2563EB] disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  <Smile className="h-4 w-4" />
-                </button>
-              </div>
-              <button
+                type="button"
                 onClick={handleSend}
                 disabled={!active || !draft.trim() || sending}
-                className="grid h-12 w-16 shrink-0 place-items-center rounded-xl bg-[#1f6fe5] text-white shadow-[0_10px_20px_-12px_rgba(31,111,229,.9)] transition hover:bg-[#1d5fcc] disabled:cursor-not-allowed disabled:opacity-50"
+                className="ml-1 grid h-11 w-14 shrink-0 place-items-center rounded-xl bg-[#1668E3] text-white shadow-[0_10px_20px_-12px_rgba(22,104,227,.9)] transition hover:bg-[#125AC8] disabled:cursor-not-allowed disabled:opacity-50"
                 aria-label="Send message"
               >
-                {sending ? <Loader2 className="h-4.5 w-4.5 animate-spin" /> : <Send className="h-4.5 w-4.5" />}
+                {sending ? <Loader2 className="h-5 w-5 animate-spin" /> : <Send className="h-5 w-5" />}
               </button>
             </div>
+            <p className="mt-2 hidden px-1 text-xs text-[#475569] sm:block">Enter to send <span className="mx-1.5" aria-hidden="true">•</span> Shift + Enter for new line</p>
           </footer>
-        </main>
+        </section>
 
       </div>
 

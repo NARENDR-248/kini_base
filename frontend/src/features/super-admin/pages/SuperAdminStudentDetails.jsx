@@ -9,7 +9,6 @@ import StatusBadge from '@shared/components/StatusBadge'
 import { studentApi } from '@shared/services/apiServices'
 import { ROUTES } from '@shared/constants/routeConstants'
 import { STUDENTS } from '@shared/data/superAdminPageMockData'
-import { navigateBackOrFallback } from '@features/super-admin/utils/navigation'
 import KPI from '@/components/common/KPI'
 
 const CARD_CLASS =
@@ -101,7 +100,6 @@ export default function SuperAdminStudentDetails() {
 
   const backToList = () =>
     navigate(ROUTES.SUPER_ADMIN.STUDENTS, orgContext ? { state: orgContext } : { state: { from: 'details' } })
-  const goBack = () => navigateBackOrFallback(navigate, ROUTES.SUPER_ADMIN.STUDENTS)
 
   if (loading) {
     return (

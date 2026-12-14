@@ -15,7 +15,7 @@ namespace TalentSphereAPI.Repositories
             _context = context;
         }
 
-        public async Task<GetInTouch> CreateAsync(GetInTouchDto dto)
+        public async Task<GetInTouch> CreateAsync(GetInTouchDto dto, int? organizationId = null, string? source = null)
         {
             var entity = new GetInTouch
             {
@@ -24,7 +24,9 @@ namespace TalentSphereAPI.Repositories
                 MobileNumber = dto.MobileNumber.Trim(),
                 Subject = dto.Subject.Trim(),
                 Message = dto.Message.Trim(),
-                CreatedDate = DateTime.UtcNow
+                CreatedDate = DateTime.UtcNow,
+                OrganizationId = organizationId,
+                Source = source
             };
 
             await _context.GetInTouches.AddAsync(entity);

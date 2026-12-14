@@ -35,6 +35,7 @@ const tabFromParam = (value) => {
   return TABS.find((label) => tabKey(label).toLowerCase() === key) ?? "Overview";
 };
 const TAB_ICONS = { Overview: LayoutGrid, Academic: GraduationCap, Payments: Wallet, Attendance: CalendarDays, Progress: TrendingUp, Materials: FolderOpen, "Assessment Results": ClipboardList };
+const nonEmpty = (value) => (value === undefined || value === null || String(value).trim() === "" || value === "—" ? null : String(value));
 const display = (value) => value === undefined || value === null || value === "" ? "Not provided" : String(value);
 const studentIdOf = (student = {}) => student.studentId ?? student.id ?? student.StudentId;
 
@@ -366,7 +367,8 @@ function StudentProfileContent() {
     }
   }, [studentId]);
   useEffect(() => {
-    if (tab === "Academic" && !enrollments.loaded && !enrollments.loading) loadEnrollments();
+    // Overview lists every enrolled course too, so load them for both tabs.
+    if ((tab === "Overview" || tab === "Academic") && !enrollments.loaded && !enrollments.loading) loadEnrollments();
   }, [tab, enrollments.loaded, enrollments.loading, loadEnrollments]);
   // GET /api/v1/organization/batches, loaded with the Academic tab: gives each
   // enrollment its own batch mentor and start/end dates.
@@ -443,9 +445,14 @@ function StudentProfileContent() {
 
   const enrollmentRows = buildEnrollmentRows({ enrollments: enrollments.rows, student, payments: payments.rows, batches: orgBatches ?? [] }).map(row => ({ ...row, duration: row.duration ?? courseCatalog.find(course => String(course.courseId ?? course.id) === String(row.courseId))?.duration }));
   const initials = name.split(" ").map((part) => part[0]).slice(0, 2).join("").toUpperCase();
-  const courseName = student.course?.courseName ?? student.courseName;
-  const batchName = student.batch?.batchName ?? student.batchName;
-  const mentorName = student.batch?.trainerName ?? student.trainerName ?? student.mentorName;
+  // studentsApi.normalize() turns course/batch into plain names, so read the
+  // backend's courseName/batchName first and only then the nested objects.
+  const courseName = nonEmpty(student.courseName) ?? nonEmpty(student.course?.courseName) ?? nonEmpty(typeof student.course === "string" ? student.course : null);
+  const batchName = nonEmpty(student.batchName) ?? nonEmpty(student.batch?.batchName) ?? nonEmpty(typeof student.batch === "string" ? student.batch : null);
+  const mentorName = nonEmpty(student.mentorName) ?? nonEmpty(student.batch?.trainerName) ?? nonEmpty(student.trainerName);
+  // Every active enrollment (the Academic tab's rows), not just the course saved on the student record.
+  const enrolledCourseNames = [...new Set(enrollmentRows.map((row) => row.course).filter((name) => name && name !== "Not reported"))];
+  const enrolledOn = student.enrolledAt ?? enrollments.rows.map((row) => row.enrolledAt).filter(Boolean).sort()[0] ?? student.registrationDate;
   const isActive = String(student.status ?? "").toLowerCase() === "active";
   const learningStatus = attendancePercentage == null && progressPercentage == null
     ? "Not started"
@@ -485,7 +492,7 @@ function StudentProfileContent() {
             <p className="text-lg text-[#133b5d] dark:text-slate-300"><b>{courseName ?? "No course assigned"}</b>{batchName ? <><span className="mx-2">•</span><b>{batchName}</b></> : null}{mentorName ? <><span className="mx-2">•</span>Mentor: {mentorName}</> : null}</p>
             <div className="mt-2.5 flex flex-wrap items-center gap-4">
               <span className={`inline-flex items-center gap-2 rounded-full px-3.5 py-1 text-sm font-bold ${isActive ? "bg-emerald-50 text-emerald-600" : "bg-slate-100 text-slate-600"}`}><span className={`h-2 w-2 rounded-full ${isActive ? "bg-emerald-500" : "bg-slate-400"}`} />{student.status ?? "Not provided"}</span>
-              <span className="text-[15px] text-[#4b5f78]">Enrolled: {student.registrationDate ? date(student.registrationDate) : "-"}</span>
+              <span className="text-[15px] text-[#4b5f78]">Enrolled: {enrolledOn ? date(enrolledOn) : "-"}</span>
             </div>
           </>
         }
@@ -520,7 +527,7 @@ function StudentProfileContent() {
       {tab === "Overview" ? (
         <div className="grid gap-3.5 lg:grid-cols-2">
           {infoCard("Contact Information", Phone, { bg: "bg-gradient-to-r from-[#eaf8f1] to-white", icon: "text-[#13a36b]" }, [["Email", student.email, Mail], ["Mobile", student.phone ?? student.mobile, Phone], ["Alternate", student.alternatePhone, Phone], ["Country", student.country, Globe], ["Address", student.address, MapPin]])}
-          {infoCard("Enrollment Details", GraduationCap, { bg: "bg-gradient-to-r from-[#fff4e6] to-white", icon: "text-[#ea8a0b]" }, [["Course", courseName, BookOpen], ["Batch", batchName ?? "No batch assigned", UsersRound], ["Mode", student.mode ?? student.batch?.mode ?? student.batchType, Laptop], ["Mentor", mentorName, UserRound], ["Enrolled", student.registrationDate ? date(student.registrationDate) : undefined, CalendarDays], ["Status", student.status, BadgeCheck]])}
+          {infoCard("Enrollment Details", GraduationCap, { bg: "bg-gradient-to-r from-[#fff4e6] to-white", icon: "text-[#ea8a0b]" }, [[enrolledCourseNames.length > 1 ? "Courses" : "Course", enrolledCourseNames.length ? enrolledCourseNames.join(", ") : courseName, BookOpen], ["Batch", batchName ?? "No batch assigned", UsersRound], ["Mode", student.mode ?? student.batchType, Laptop], ["Mentor", mentorName, UserRound], ["Enrolled", enrolledOn ? date(enrolledOn) : undefined, CalendarDays], ["Status", student.status, BadgeCheck]])}
         </div>
       ) : tab === "Attendance" ? (
         <AttendancePanel rows={attendance.rows} loading={attendance.loading} error={attendance.error} onRetry={loadAttendance} studentName={name} />

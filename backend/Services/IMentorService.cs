@@ -17,6 +17,8 @@ namespace TalentSphereAPI.Services
         Task<bool> UpdateAsync(int mentorId, UpdateMentorDto dto);
 
         Task<bool> DeleteAsync(int mentorId);
+        Task<int?> GetMentorIdForUserAsync(int userId);
+        Task<List<MentorListDto>> GetOwnListItemAsync(int mentorId, MentorQueryParameters query);
 
     }
 

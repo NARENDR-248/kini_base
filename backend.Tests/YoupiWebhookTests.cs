@@ -25,7 +25,7 @@ namespace TalentSphereAPI.Tests
         private static YoupiWebhookService Service(TestHarness h, string? secret = Secret) => new(
             h.FreshContext(),
             Mock.Of<INotificationService>(),
-            Options.Create(new YoupiOptions { WebhookSecret = secret }),
+            Options.Create(new YoupiOptions { WebhookSecret = secret, OrganizationId = 1 }),
             NullLogger<YoupiWebhookService>.Instance);
 
         private static CourseEnrollment AddEnrollment(TestHarness h, decimal fee = 499m,

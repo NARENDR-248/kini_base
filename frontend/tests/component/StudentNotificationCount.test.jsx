@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
+import { MemoryRouter } from 'react-router-dom';
 import { NotificationCenter } from '@/features/mentor/pages/MentorNotifications';
 import { notificationService } from '@shared/services/notificationService';
 
@@ -13,7 +14,7 @@ it('uses the displayed notification data for unread counts instead of a stale se
     notificationId: index + 1, title: `Notice ${index + 1}`, isRead: index === 3,
   })));
   notificationService.getStudentUnreadCount.mockResolvedValue({ unreadCount: 8 });
-  render(<NotificationCenter recipientType="student" recipientId={5} notificationCategories={['All', 'Unread']} hideAnalytics hideSecondaryPanels hideSettings />);
+  render(<MemoryRouter><NotificationCenter recipientType="student" recipientId={5} notificationCategories={['All', 'Unread']} hideAnalytics hideSecondaryPanels hideSettings /></MemoryRouter>);
   await screen.findByText('Notice 4');
   fireEvent.click(screen.getByRole('button', { name: /Unread\s*3/ }));
   await waitFor(() => expect(screen.queryByText('Notice 4')).not.toBeInTheDocument());

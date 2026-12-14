@@ -1,4 +1,6 @@
-﻿using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc;
+
+using TalentSphereAPI.Authorization;
 
 using TalentSphereAPI.DTOs;
 
@@ -18,15 +20,23 @@ namespace TalentSphereAPI.Controllers
 
         private readonly IRoleCompetencyService _service;
 
+        private readonly ITenantGuard _tenant;
+
         public RoleCompetencyController(
 
-            IRoleCompetencyService service)
+            IRoleCompetencyService service, ITenantGuard tenant)
 
         {
 
             _service = service;
 
+            _tenant = tenant;
+
         }
+
+        // Both ends of the link must belong to the caller's organization.
+        private async Task<bool> OwnsBothAsync(int roleId, int competencyId) =>
+            await _tenant.OwnsRoleAsync(roleId) && await _tenant.OwnsCompetencyAsync(competencyId);
 
         [HttpGet]
 
@@ -61,6 +71,8 @@ namespace TalentSphereAPI.Controllers
             CreateRoleCompetencyDto dto)
 
         {
+            if (!await OwnsBothAsync(dto.RoleId, dto.CompetencyId))
+                return BadRequest(new { message = "Role or competency not found." });
 
             await _service.CreateAsync(dto);
 
@@ -83,6 +95,8 @@ namespace TalentSphereAPI.Controllers
             UpdateRoleCompetencyDto dto)
 
         {
+            if (!await OwnsBothAsync(dto.RoleId, dto.CompetencyId))
+                return BadRequest(new { message = "Role or competency not found." });
 
             var result =
 

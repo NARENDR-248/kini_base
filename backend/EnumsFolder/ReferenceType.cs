@@ -22,6 +22,14 @@
         Role = 15,
         Permission = 16,
         // Chat
-        ChatConversation = 17
+        ChatConversation = 17,
+
+        // Platform (Super Admin Phase 6)
+        Organization = 30,
+        Subscription = 31,
+        SubscriptionPayment = 32,
+        SupportTicket = 33,
+        Announcement = 34,
+        AttendanceCorrection = 35
     }
 }

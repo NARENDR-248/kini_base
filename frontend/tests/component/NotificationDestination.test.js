@@ -18,3 +18,22 @@ it.each([
 it('keeps other portals in their own notification area', () => {
  expect(target({title:'Employee Permissions Changed'}, 'student')).toBe('/student/notifications');
 });
+
+// Chat notifications open the conversation in the recipient's own Chat module.
+const chat = { notificationType: 'ChatMessageReceived', referenceType: 'ChatConversation', referenceId: 14 };
+it.each([
+ ['student', chat, '/student/mentor-chat?conversationId=14'],
+ ['mentor', chat, '/mentor/messages?conversationId=14'],
+ ['mentor', { ...chat, link: '/mentor/messages?conversationId=14&messageId=91' }, '/mentor/messages?conversationId=14&messageId=91'],
+ ['student', { ...chat, messageId: 77 }, '/student/mentor-chat?conversationId=14&messageId=77'],
+ // The conversation id, not a stored path, decides where a chat notification goes.
+ ['student', { ...chat, link: '/student/somewhere-else?conversationId=999&messageId=5' }, '/student/mentor-chat?conversationId=14&messageId=5'],
+ ['student', { referenceType: 'ChatConversation', referenceId: 3 }, '/student/mentor-chat?conversationId=3'],
+ ['student', { ...chat, referenceId: 0 }, '/student/notifications'],
+ ['student', { ...chat, referenceId: '14 OR 1=1' }, '/student/notifications'],
+ // Portals without a Chat module keep their existing behaviour.
+ ['org-admin', chat, '/organization/notifications'],
+ ['employee', chat, '/employee/notifications'],
+ // Non-chat notifications are untouched, even with a numeric reference id.
+ ['student', { notificationType: 'LiveClassScheduled', referenceType: 'LiveClass', referenceId: 14 }, '/student/notifications'],
+])('chat deep link for %s: %j', (role, item, expected) => expect(target(item, role)).toBe(expected));

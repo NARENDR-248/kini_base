@@ -18,6 +18,8 @@ namespace TalentSphereAPI.Services
     {
         private readonly IEmployeeRepository _repository;
         private readonly ApplicationDbContext? _context;
+        private readonly TalentSphereAPI.Services.Staff.IStaffAccessGuard? _staffGuard;
+        private readonly TalentSphereAPI.Services.StaffAttendance.IStaffSessionService? _staffSessions;
         private readonly IEmailService _emailService;
         private readonly INotificationService _notificationService;
         private readonly IJwtService _jwtService;
@@ -30,8 +32,12 @@ namespace TalentSphereAPI.Services
     IJwtService jwtService,
     IAuthRepository authRepository,
     IConfiguration configuration,
-    ApplicationDbContext? context = null)
+    ApplicationDbContext? context = null,
+    TalentSphereAPI.Services.Staff.IStaffAccessGuard? staffGuard = null,
+    TalentSphereAPI.Services.StaffAttendance.IStaffSessionService? staffSessions = null)
         {
+            _staffGuard = staffGuard;
+            _staffSessions = staffSessions;
             _context = context;
             _repository = repository;
             _authRepository = authRepository;
@@ -104,10 +110,8 @@ namespace TalentSphereAPI.Services
                     "No employee is registered with this Google account email.");
             }
 
-            if (string.IsNullOrWhiteSpace(employee.Status) ||
-                !employee.Status.Equals(
-                    "Active",
-                    StringComparison.OrdinalIgnoreCase))
+            // Resigned or deactivated staff cannot sign in; ON_LEAVE is still an employee and may.
+            if (TalentSphereAPI.Services.Staff.StaffStatus.IsBlocked(employee.Status))
             {
                 throw new UnauthorizedAccessException(
                     "Employee account is not active.");
@@ -148,11 +152,17 @@ namespace TalentSphereAPI.Services
             }
 
             // Generate the existing TalentSphere JWT
-            var token = _jwtService.GenerateToken(
-                user.UserId,
-                user.Email ?? employee.Email,
-                user.Role.ToString(),
-                user.OrganizationId);
+            // HRMS Phase 1 (D8): recorded like a password sign-in (single-session switch included).
+            var staffSession = _staffSessions != null && user.OrganizationId != null
+                ? await _staffSessions.StartAsync(user)
+                : null;
+            var token = staffSession != null
+                ? _jwtService.GenerateStaffToken(user.UserId, user.Email ?? employee.Email, user.Role.ToString(), user.OrganizationId, staffSession.SessionId)
+                : _jwtService.GenerateToken(
+                    user.UserId,
+                    user.Email ?? employee.Email,
+                    user.Role.ToString(),
+                    user.OrganizationId);
 
             var employeeName =
                 $"{employee.FirstName} {employee.LastName}".Trim();
@@ -165,7 +175,9 @@ namespace TalentSphereAPI.Services
                 Role = user.Role.ToString(),
                 UserId = user.UserId,
                 Name = employeeName,
-                Email = employee.Email
+                Email = employee.Email,
+                DeviceId = staffSession?.DeviceId,
+                PreviousSessionEnded = staffSession?.PreviousSessionEnded
             };
         }
         // ==========================================
@@ -326,15 +338,25 @@ namespace TalentSphereAPI.Services
                     GetDisplayRole(userRole),
 
                 Status =
-                    dto.Status.Trim(),
+                    TalentSphereAPI.Services.Staff.StaffStatus.NormalizeOrActive(dto.Status),
 
                 EmployeeType =
-                    dto.EmployeeType.Trim(),
+                    (dto.EmployeeType ?? string.Empty).Trim(),
 
                 PasswordHash =
                     passwordHash
             };
 
+            // HRMS Phase 0 (B13): the Users, Employees, Mentors (for mentors) and profile rows are written in
+            // one transaction: either every linked row exists or none does. No email or notification goes out
+            // until the commit has succeeded.
+            await using var transaction =
+                _context != null && _context.Database.CurrentTransaction == null
+                    ? await _context.Database.BeginTransactionAsync()
+                    : null;
+
+            try
+            {
             await _repository.CreateAsync(employee);
 
             // ======================================
@@ -387,19 +409,42 @@ namespace TalentSphereAPI.Services
             await _repository
                 .UpdateAsync(employee);
 
-            // ======================================
-            // 8. Send Welcome Email
-            // ======================================
-
-            await _emailService
-                .SendEmployeeWelcomeEmailAsync(
-                    employee.Email,
-                    employee.FirstName,
-                    employee.LastName,
-                    temporaryPassword);
-
             // Joining date / designation live on EmployeeProfiles.
             await SaveProfileFieldsAsync(employee, dto.JoiningDate, dto.Designation);
+
+                if (transaction != null)
+                    await transaction.CommitAsync();
+            }
+            catch
+            {
+                if (transaction != null)
+                    await transaction.RollbackAsync();
+                _context?.ChangeTracker.Clear();
+                throw;
+            }
+
+            // ======================================
+            // 8. Send Welcome Email (after commit)
+            // ======================================
+
+            if (userRole == UserRole.Mentor)
+            {
+                await _emailService
+                    .SendMentorWelcomeEmailAsync(
+                        employee.Email,
+                        employee.FirstName,
+                        employee.LastName,
+                        temporaryPassword);
+            }
+            else
+            {
+                await _emailService
+                    .SendEmployeeWelcomeEmailAsync(
+                        employee.Email,
+                        employee.FirstName,
+                        employee.LastName,
+                        temporaryPassword);
+            }
 
             // ======================================
             // 9. Return Employee
@@ -538,10 +583,10 @@ namespace TalentSphereAPI.Services
                 GetDisplayRole(newUserRole);
 
             employee.Status =
-                dto.Status.Trim();
+                TalentSphereAPI.Services.Staff.StaffStatus.NormalizeOrActive(dto.Status);
 
             employee.EmployeeType =
-                dto.EmployeeType.Trim();
+                (dto.EmployeeType ?? string.Empty).Trim();
 
             await _repository
                 .UpdateAsync(employee);
@@ -581,6 +626,30 @@ namespace TalentSphereAPI.Services
                 }
             }
 
+            // HRMS Phase 0 (B3, B4): the linked mentor record (if any) follows the employee's identity and
+            // status, so the mentor portal, batch lists and login all agree. Batches and courses are untouched.
+            if (_context != null)
+            {
+                var mentors = await _context.Mentors
+                    .Where(m => m.EmployeeId == employee.EmployeeId &&
+                                m.OrganizationId == employee.OrganizationId &&
+                                !m.IsDeleted)
+                    .ToListAsync();
+                foreach (var mentor in mentors)
+                {
+                    mentor.FirstName = employee.FirstName;
+                    mentor.LastName = employee.LastName;
+                    mentor.Email = employee.Email;
+                    mentor.Phone = employee.Phone;
+                    mentor.Status = TalentSphereAPI.Services.Staff.StaffStatus.MentorFlag(employee.Status);
+                }
+                if (mentors.Count > 0)
+                    await _context.SaveChangesAsync();
+            }
+
+            if (employee.UserId.HasValue)
+                _staffGuard?.Invalidate(employee.UserId.Value);
+
             // Joining date / designation live on EmployeeProfiles.
             await SaveProfileFieldsAsync(employee, dto.JoiningDate, dto.Designation);
 
@@ -619,23 +688,19 @@ namespace TalentSphereAPI.Services
             // EMPLOYEE DEACTIVATED
             // =====================================================
 
-            if (!string.Equals(
-                    previousStatus,
-                    "Inactive",
-                    StringComparison.OrdinalIgnoreCase) &&
-                string.Equals(
-                    employee.Status,
-                    "Inactive",
-                    StringComparison.OrdinalIgnoreCase))
+            // HRMS Phase 0: the two messages were swapped (a deactivation announced "New Employee Created"
+            // and every ordinary edit announced "Employee Deactivated").
+            if (!TalentSphereAPI.Services.Staff.StaffStatus.IsBlocked(previousStatus) &&
+                TalentSphereAPI.Services.Staff.StaffStatus.IsBlocked(employee.Status))
             {
                 await _notificationService
-     .CreateOrganizationNotificationAsync(
-         employee.OrganizationId,
-         "New Employee Created",
-         $"{employee.FirstName} {employee.LastName} has been added to your organization.",
-         NotificationType.EmployeeCreated,
-         employee.EmployeeId,
-         ReferenceType.Employee);
+    .CreateOrganizationNotificationAsync(
+        employee.OrganizationId,
+        "Employee Deactivated",
+        $"{employee.FirstName} {employee.LastName} has been deactivated.",
+        NotificationType.EmployeeDeactivated,
+        employee.EmployeeId,
+        ReferenceType.Employee);
             }
             // =====================================================
             // EMPLOYEE PROFILE UPDATED
@@ -646,9 +711,9 @@ namespace TalentSphereAPI.Services
                 await _notificationService
     .CreateOrganizationNotificationAsync(
         employee.OrganizationId,
-        "Employee Deactivated",
-        $"{employee.FirstName} {employee.LastName} has been deactivated.",
-        NotificationType.EmployeeDeactivated,
+        "Employee Updated",
+        $"{employee.FirstName} {employee.LastName}'s details were updated.",
+        NotificationType.EmployeeProfileUpdated,
         employee.EmployeeId,
         ReferenceType.Employee);
             }
@@ -738,6 +803,10 @@ namespace TalentSphereAPI.Services
             {
                 return false;
             }
+
+            // A removed employee's open sessions end on their next request (records are kept).
+            if (employee.UserId.HasValue)
+                _staffGuard?.Invalidate(employee.UserId.Value);
 
             // =====================================================
             // ORGANIZATION NOTIFICATION

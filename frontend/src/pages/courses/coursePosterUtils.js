@@ -20,3 +20,13 @@ export function coursePosterUrl(value) {
     return ['https:', 'http:'].includes(url.protocol) ? url.href : '';
   } catch { return ''; }
 }
+
+// Banners close to the frame's landscape shape fill it (cover). Portrait,
+// square or very wide images are shown whole (contain) over a blurred copy
+// of themselves, so nothing important is cropped away.
+const COVER_MIN_RATIO = 1.25;
+const COVER_MAX_RATIO = 2.4;
+export function bannerFit(width, height) {
+  const ratio = width > 0 && height > 0 ? width / height : 0;
+  return ratio >= COVER_MIN_RATIO && ratio <= COVER_MAX_RATIO ? 'cover' : 'contain';
+}

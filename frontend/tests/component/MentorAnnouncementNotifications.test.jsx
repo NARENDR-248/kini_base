@@ -1,5 +1,6 @@
 import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
+import { MemoryRouter } from 'react-router-dom'
 import { NotificationCenter } from '@/features/mentor/pages/MentorNotifications'
 import { notificationService } from '@shared/services/notificationService'
 import { mentorNotificationRecipient, subscribeNotificationRefresh } from '@shared/utils/notificationRefresh'
@@ -11,7 +12,7 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers(); localStor
 
 it('shows an HR announcement arriving after the mentor notification page is open', async () => {
   notificationService.getMentorNotifications.mockResolvedValue([])
-  render(<NotificationCenter recipientType="mentor" recipientId={7} notificationCategories={['All', 'Unread']} hideAnalytics hideSecondaryPanels hideSettings />)
+  render(<MemoryRouter><NotificationCenter recipientType="mentor" recipientId={7} notificationCategories={['All', 'Unread']} hideAnalytics hideSecondaryPanels hideSettings /></MemoryRouter>)
   await act(async () => {})
   notificationService.getMentorNotifications.mockResolvedValue([{
     notificationId: 42, title: 'HR holiday announcement', message: 'Office closed tomorrow',
@@ -45,7 +46,7 @@ it('resolves mentor identity consistently without substituting the employee ID',
 
 it('shows a retryable error instead of an empty state and clears it after recovery', async () => {
   notificationService.getMentorNotifications.mockRejectedValue(new Error('Network Error'))
-  render(<NotificationCenter recipientType="mentor" recipientId={7} notificationCategories={['All', 'Unread']} hideAnalytics hideSecondaryPanels hideSettings />)
+  render(<MemoryRouter><NotificationCenter recipientType="mentor" recipientId={7} notificationCategories={['All', 'Unread']} hideAnalytics hideSecondaryPanels hideSettings /></MemoryRouter>)
   expect(await screen.findByRole('alert')).toHaveTextContent('server is unavailable')
   expect(screen.queryByText('No notifications match your filters.')).not.toBeInTheDocument()
   notificationService.getMentorNotifications.mockImplementation(async (id, { onError }) => {
@@ -59,7 +60,7 @@ it('shows a retryable error instead of an empty state and clears it after recove
 
 it('continues displaying the last successful data if a refresh fails', async () => {
   notificationService.getMentorNotifications.mockResolvedValue([{ notificationId: 42, title: 'Existing announcement', isRead: false }])
-  render(<NotificationCenter recipientType="mentor" recipientId={7} notificationCategories={['All', 'Unread']} hideAnalytics hideSecondaryPanels hideSettings />)
+  render(<MemoryRouter><NotificationCenter recipientType="mentor" recipientId={7} notificationCategories={['All', 'Unread']} hideAnalytics hideSecondaryPanels hideSettings /></MemoryRouter>)
   await screen.findByText('Existing announcement')
   notificationService.getMentorNotifications.mockRejectedValue({ response: { status: 503 } })
   await act(async () => window.dispatchEvent(new Event('focus')))

@@ -129,7 +129,8 @@ Task NotifyChatMessageAsync(
     string senderType,
     int recipientId,
     string senderName,
-    string message);
+    string message,
+    int? messageId = null);
 
         // =========================================================
         // COMMON

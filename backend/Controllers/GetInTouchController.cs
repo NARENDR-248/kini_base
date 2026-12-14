@@ -1,7 +1,11 @@
 ﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
 using TalentSphereAPI.DTOs;
+using TalentSphereAPI.Models;
 using TalentSphereAPI.Repositories.Interfaces;
+using TalentSphereAPI.Services;
+using TalentSphereAPI.Services.Access;
 
 namespace TalentSphereAPI.Controllers
 {
@@ -10,10 +14,12 @@ namespace TalentSphereAPI.Controllers
     public class GetInTouchController : ControllerBase
     {
         private readonly IGetInTouchRepository _repository;
+        private readonly int _siteOrganizationId;
 
-        public GetInTouchController(IGetInTouchRepository repository)
+        public GetInTouchController(IGetInTouchRepository repository, IOptions<PublicSiteOptions>? publicSite = null)
         {
             _repository = repository;
+            _siteOrganizationId = publicSite?.Value.OrganizationId ?? new PublicSiteOptions().OrganizationId;
         }
 
         // Public endpoint used by the website contact form.
@@ -21,7 +27,8 @@ namespace TalentSphereAPI.Controllers
         [HttpPost]
         public async Task<IActionResult> Create([FromBody] GetInTouchDto dto)
         {
-            var result = await _repository.CreateAsync(dto);
+            // This form is on the main public site, which belongs to PublicSite:OrganizationId (KINI).
+            var result = await _repository.CreateAsync(dto, _siteOrganizationId, EnquirySources.InstituteSite);
 
             return CreatedAtAction(
                 nameof(GetById),
@@ -41,8 +48,10 @@ namespace TalentSphereAPI.Controllers
                 });
         }
 
-        // Contact submissions are private; only authenticated users can read them.
-        [Authorize]
+        // Contact submissions hold personal details: only Super Admin staff with organizations.view.
+        // (Previously any signed-in user, including students and other institutes, could read them all.)
+        [Authorize(Roles = JwtService.SuperAdminRole)]
+        [PlatformPermission(PlatformPermissionCodes.OrganizationsView)]
         [HttpGet]
         public async Task<IActionResult> GetAll()
         {
@@ -55,7 +64,8 @@ namespace TalentSphereAPI.Controllers
             });
         }
 
-        [Authorize]
+        [Authorize(Roles = JwtService.SuperAdminRole)]
+        [PlatformPermission(PlatformPermissionCodes.OrganizationsView)]
         [HttpGet("{id:int}")]
         public async Task<IActionResult> GetById(int id)
         {

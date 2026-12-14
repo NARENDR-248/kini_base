@@ -1,7 +1,39 @@
 import { ROUTES } from '@shared/constants/routeConstants';
 
+// Portals whose Chat module is backed by the chat API. Other roles have no
+// conversations, so their chat-typed notifications keep the default target.
+const CHAT_ROUTES = { student: ROUTES.STUDENT.MENTOR_CHAT, mentor: ROUTES.MENTOR.MESSAGES };
+const positiveId = (value) => {
+  const id = Number(value);
+  return Number.isInteger(id) && id > 0 ? id : null;
+};
+
+// The conversation (and, when known, the message) a chat notification refers
+// to. The backend stores the conversation id as the notification's reference
+// id, so this also resolves notifications created before `link` was sent.
+export function chatNotificationTarget(item) {
+  if (!item) return null;
+  const isChat = item.notificationType === 'ChatMessageReceived' || item.referenceType === 'ChatConversation';
+  if (!isChat) return null;
+  const conversationId = positiveId(item.conversationId) ?? positiveId(item.referenceId);
+  if (!conversationId) return null;
+  const linked = typeof item.link === 'string' ? item.link.match(/[?&]messageId=(\d+)(?:&|$)/)?.[1] : null;
+  return { conversationId, messageId: positiveId(item.messageId) ?? positiveId(linked) };
+}
+
+// Chat route of the given portal with the conversation selected, or null when
+// the item is not a chat notification or the portal has no Chat module.
+export function chatNotificationPath(item, role) {
+  const route = CHAT_ROUTES[role];
+  const target = route ? chatNotificationTarget(item) : null;
+  if (!target) return null;
+  return route + '?conversationId=' + target.conversationId + (target.messageId ? '&messageId=' + target.messageId : '');
+}
+
 export function notificationDestination(item, role) {
-  const prefix = role === 'org-admin' ? '/organization' : role === 'student' ? '/student' : role === 'mentor' ? '/mentor' : '/employee';
+  const chatPath = chatNotificationPath(item, role);
+  if (chatPath) return chatPath;
+  const prefix = role === 'org-admin' ? '/organization' : role === 'student' ? '/student' : role === 'mentor' ? '/mentor' : role === 'super-admin' ? '/super-admin' : '/employee';
   // Only follow application paths belonging to this portal. Route guards still
   // enforce access; notification metadata never grants permissions.
   for (const value of [item.actionUrl, item.targetUrl, item.link, item.url, item.path]) {

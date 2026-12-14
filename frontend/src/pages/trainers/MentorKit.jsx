@@ -55,7 +55,7 @@ export function MentorActionsMenu({ trainer, onAction, onDeactivate }) {
   }, [open]);
   if (!onAction && !onDeactivate) return null;
   const run = (fn) => { setOpen(false); fn(); };
-  const nextStatus = trainer.status === "Active" ? "Inactive" : "Active";
+  const nextStatus = (trainer.active ?? trainer.status === "Active") ? "Inactive" : "Active";
   const item = "rounded-lg px-2.5 py-2 text-left text-sm text-slate-700 hover:bg-slate-50 focus:bg-slate-50 focus:outline-none dark:text-slate-200 dark:hover:bg-slate-800";
   return (
     <span className="relative" ref={ref}>

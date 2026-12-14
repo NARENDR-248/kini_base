@@ -20,7 +20,7 @@ public interface IAttendanceService
         int liveClassId);
 
     Task UpdateAttendanceAsync(
-        Attendance attendance);
+        UpdateAttendanceDto request);
 
     Task AddAttendanceSessionAsync(
         AttendanceSession session);

@@ -235,6 +235,8 @@ export const getStudentJoinState = (item) => {
   const { status } = normalized;
   if (status === 'cancelled') return { state: 'cancelled', canJoin: false, label: 'Cancelled', message: 'This class was cancelled and cannot be joined.' };
   if (status === 'completed') return { state: 'completed', canJoin: false, label: 'Completed', message: 'This class has ended.' };
+  // Held in a room only: there is nothing to join online.
+  if (String(normalized.deliveryMode ?? '').toLowerCase() === 'offline') return { state: 'in-person', canJoin: false, label: 'In person', message: normalized.classroom ? `This class is held in ${normalized.classroom}.` : 'This class is held in person.' };
   if (status === 'live') return { state: 'live', canJoin: true, label: 'Join Class', message: '' };
   return { state: 'upcoming', canJoin: false, label: 'Upcoming', message: 'Join will be available when the mentor starts the class.' };
 };
@@ -275,12 +277,18 @@ export const normalizeAttendanceRows = (list = []) => (
   Array.isArray(list)
     ? list.map((item) => {
         const studentId = item.studentId ?? item.id ?? item.userId;
-        const name = pickFirst(item, ['studentName', 'name', 'fullName', 'student.fullName', 'student.name']) || 'Student';
+        // GET /api/Attendance/liveclass/{id} returns the attendance row with the
+        // student nested as { firstName, lastName }; flatter shapes are still accepted.
+        const nestedName = [item.student?.firstName, item.student?.lastName]
+          .map((part) => (typeof part === 'string' ? part.trim() : ''))
+          .filter(Boolean)
+          .join(' ');
+        const name = pickFirst(item, ['studentName', 'name', 'fullName', 'student.fullName', 'student.name']) || nestedName || 'Student';
         const email = pickFirst(item, ['email', 'studentEmail', 'student.email']) || '-';
-        const joinedAt = pickFirst(item, ['joinedAt', 'joinTime', 'checkInAt']);
-        const leftAt = pickFirst(item, ['leftAt', 'leaveTime', 'checkOutAt']);
+        const joinedAt = pickFirst(item, ['joinedAt', 'joinTime', 'checkInAt', 'firstJoinTime']);
+        const leftAt = pickFirst(item, ['leftAt', 'leaveTime', 'checkOutAt', 'lastLeaveTime']);
         const status = String(pickFirst(item, ['status', 'attendanceStatus']) || 'present').toLowerCase();
-        const duration = item.durationMinutes ?? item.duration ?? 0;
+        const duration = item.durationMinutes ?? item.duration ?? item.totalDurationMinutes ?? 0;
         return {
           ...item,
           id: studentId,

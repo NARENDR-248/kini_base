@@ -21,6 +21,10 @@ import {
 } from "lucide-react";
 import MentorBanner from "../components/MentorBanner";
 import KPI from "@/components/common/KPI";
+import StaffCheckInNotice from "@shared/components/StaffCheckInNotice";
+import MyDailyStatuses from "@features/attendance-daily/MyDailyStatuses";
+import MyMonthlyStatement from "@features/attendance-monthly/MyMonthlyStatement";
+import MyCorrections from "@features/attendance-corrections/MyCorrections";
 import "./mentor-attendance-density.css";
 import { MENTOR_BANNERS } from "../constants/mentorBanners";
 import { describeAttendanceError, formatDuration, formatTime, mentorAttendanceEvent, mentorWorkAttendance, workingMinutes } from "../services/mentorWorkAttendance";
@@ -71,6 +75,8 @@ function MentorAttendanceContent() {
   const [history, setHistory] = useState(() => mentorWorkAttendance.getHistory());
   const [error, setError] = useState("");
   const [actionLoading, setActionLoading] = useState(false);
+  // Until the first attendance load finishes, today's state is unknown: never show "not checked in" meanwhile.
+  const [todayLoaded, setTodayLoaded] = useState(false);
   const [resolvedEmployeeId, setResolvedEmployeeId] = useState(null);
   const historySectionRef = useRef(null);
   const loadedIdentityRef = useRef("");
@@ -135,6 +141,7 @@ function MentorAttendanceContent() {
   const hasCheckedOut = Boolean(today?.checkOut);
   const working = hasCheckedIn && !hasCheckedOut;
   const completed = hasCheckedOut;
+  const todayLoading = !todayLoaded && !hasCheckedIn;
   const todayMinutes = today ? workingMinutes(today, now) : 0;
   const selectedRange = useMemo(() => getAttendancePeriodRange(period), [period]);
 
@@ -145,6 +152,8 @@ function MentorAttendanceContent() {
       setError("");
     } catch (requestError) {
       setError(describeAttendanceError(requestError, attendanceIdentity, "Unable to load today's attendance. Please try again."));
+    } finally {
+      setTodayLoaded(true);
     }
   }, [attendanceIdentity, selectedRange]);
 
@@ -185,8 +194,8 @@ function MentorAttendanceContent() {
   const visibleRows = useMemo(() => {
     const records = history
       .filter((row) => {
-        const rowDate = new Date(`${row.date}T12:00:00`);
-        const periodMatch = rowDate >= selectedRange.start && rowDate <= selectedRange.end;
+        // Compare calendar dates: the range ends at 00:00 of its last day, so a noon timestamp would drop that day.
+        const periodMatch = row.date >= selectedRange.fromDate && row.date <= selectedRange.toDate;
 
         const normalizedStatus = String(row.status || "").toLowerCase();
         const statusMatch =
@@ -307,16 +316,16 @@ function MentorAttendanceContent() {
   const summaryCards = [
     {
       label: "Check In",
-      value: hasCheckedIn ? formatTime(today?.checkIn) : "--",
-      note: hasCheckedIn ? "First punch of the day" : "Not checked in yet",
+      value: hasCheckedIn ? formatTime(today?.checkIn) : todayLoading ? "…" : "--",
+      note: hasCheckedIn ? "First punch of the day" : todayLoading ? "Loading…" : "Not checked in yet",
       icon: Clock3,
       tone: "emerald",
       onClick: scrollToHistory,
     },
     {
       label: "Check Out",
-      value: hasCheckedOut ? formatTime(today?.checkOut) : "--",
-      note: hasCheckedOut ? "Shift ended" : working ? "Pending check-out" : "Awaiting checkout",
+      value: hasCheckedOut ? formatTime(today?.checkOut) : todayLoading ? "…" : "--",
+      note: hasCheckedOut ? "Shift ended" : working ? "Pending check-out" : todayLoading ? "Loading…" : "Awaiting checkout",
       icon: LogOut,
       tone: "slate",
       onClick: scrollToHistory,
@@ -368,7 +377,7 @@ function MentorAttendanceContent() {
           <>
             <button
               type="button"
-              disabled={actionLoading || hasCheckedIn || completed}
+              disabled={actionLoading || todayLoading || hasCheckedIn || completed}
               onClick={() => submitAttendance("checkIn")}
               className="mentor-hero-btn mentor-hero-btn--primary mv17-btn-lg min-w-[150px]"
             >
@@ -398,6 +407,7 @@ function MentorAttendanceContent() {
         </div>
       )}
 
+      <StaffCheckInNotice refreshKey={history} />
       <section className="mv15-card mv15-identity" aria-label="Today">
         <div className="mv15-identity__who">
           <span className="mv15-avatar mv15-avatar--navy overflow-hidden"><AvatarPhoto src={ownPhoto} alt="" fallback={initials} /></span>
@@ -415,10 +425,10 @@ function MentorAttendanceContent() {
           </span>
           <div>
             <p className="mv15-identity__status-title">
-              {completed ? "Your shift is completed for today." : working ? "You are currently working." : "Start your attendance for today."}
+              {completed ? "Your shift is completed for today." : working ? "You are currently working." : todayLoading ? "Loading today's attendance…" : "Start your attendance for today."}
             </p>
             <p className="mv15-identity__status-text">
-              {completed ? "You can view your attendance summary below." : working ? "Remember to check out when your shift ends." : "Use Check In above to record your first punch."}
+              {completed ? "You can view your attendance summary below." : working ? "Remember to check out when your shift ends." : todayLoading ? "Your check-in and check-out will appear in a moment." : "Use Check In above to record your first punch."}
             </p>
           </div>
         </div>
@@ -561,6 +571,9 @@ function MentorAttendanceContent() {
           </div>
         </div>
       </section>
+      <MyDailyStatuses refreshKey={history} className="mt-3" />
+      <MyMonthlyStatement className="mt-3" />
+      <MyCorrections className="mt-3" />
     </main>
   );
 }

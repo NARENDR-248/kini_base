@@ -121,6 +121,32 @@
         // CHAT
         // =========================================================
 
-        ChatMessageReceived = 41
+        ChatMessageReceived = 41,
+
+        // =========================================================
+        // PLATFORM (Super Admin Phase 6)
+        // =========================================================
+
+        OrganizationRegistered = 60,
+        OrganizationPendingApproval = 61,
+        OrganizationApproved = 62,
+        OrganizationRejected = 63,
+        SubscriptionPaymentSubmitted = 64,
+        SubscriptionPaymentVerified = 65,
+        SubscriptionPaymentRejected = 66,
+        SubscriptionExpiring = 67,
+        SubscriptionExpired = 68,
+        SubscriptionRenewed = 69,
+        UsageLimitReached = 70,
+        SupportTicketCreated = 71,
+        SupportTicketAssigned = 72,
+        SupportTicketReply = 73,
+        SupportTicketResolved = 74,
+        PlatformAnnouncement = 75,
+        PlatformMaintenance = 76,
+
+        // HRMS Phase 2: attendance correction decisions (requests use AttendanceCorrectionRequested = 22)
+        AttendanceCorrectionApproved = 77,
+        AttendanceCorrectionRejected = 78
     }
 }

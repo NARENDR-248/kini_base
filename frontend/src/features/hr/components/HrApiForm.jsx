@@ -185,6 +185,8 @@ function HrSchemaForm({ operation, title, values = {}, options = {}, onSave, onC
         if (spec.nullable) data[key] = null
         continue
       }
+      if (spec.type === 'string' && typeof value === 'string' && spec.minLength && value.trim().length < spec.minLength) { setError(`${fieldLabel(key)}: enter at least ${spec.minLength} characters.`); return }
+      if (spec.type === 'string' && typeof value === 'string' && spec.maxLength && value.trim().length > spec.maxLength) { setError(`${fieldLabel(key)}: keep it under ${spec.maxLength} characters.`); return }
       if (spec.format === 'date-time' && Number.isNaN(new Date(value).getTime())) { setError(`Please enter a valid ${fieldLabel(key)}.`); return }
       if (['integer', 'number'].includes(spec.type) && (!Number.isFinite(Number(value)) || (spec.type === 'integer' && !Number.isInteger(Number(value))))) { setError(`${fieldLabel(key)}: enter a valid ${spec.type === 'integer' ? 'whole number' : 'number'}.`); return }
       if (performanceForm && ['performanceScore', 'targetCompletion'].includes(key) && (Number(value) < 0 || Number(value) > 100)) { setError(`${fieldLabel(key)}: enter a value from 0 to 100.`); return }

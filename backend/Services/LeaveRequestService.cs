@@ -150,6 +150,25 @@ namespace TalentSphereAPI.Services
         // ORGANIZATION ADMIN
         // =========================================================
 
+        // HRMS Phase 0 (B14): the same rule as the HR leave API, so neither path lets someone decide their own
+        // request (for example an administrator who also has an employee record).
+        // Role and employee identity, not raw ids: an organization admin (token id = OrganizationId) is never
+        // treated as the owner; an employee-role caller is the owner only if their own employee record is on it.
+        private async Task EnsureNotOwnRequestAsync(LeaveRequest leaveRequest)
+        {
+            var role = _httpContextAccessor.HttpContext?.User
+                .FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value;
+            if (!TalentSphereAPI.Services.Staff.StaffAccessGuard.IsEmployeeRole(role))
+                return;
+
+            var me = await _employeeIdentityService.GetCurrentEmployeeAsync();
+            if (me.EmployeeId == leaveRequest.EmployeeId)
+            {
+                throw new UnauthorizedAccessException(
+                    "You cannot approve or reject your own leave request.");
+            }
+        }
+
         public async Task<LeaveRequest> ApproveAsync(
             int leaveRequestId)
         {
@@ -179,6 +198,8 @@ namespace TalentSphereAPI.Services
                 throw new InvalidOperationException(
                     "Only pending leave requests can be approved.");
             }
+
+            await EnsureNotOwnRequestAsync(leaveRequest);
 
             leaveRequest.Status =
                 LeaveRequestStatus.Approved;
@@ -256,6 +277,8 @@ namespace TalentSphereAPI.Services
                 throw new InvalidOperationException(
                     "Only pending leave requests can be rejected.");
             }
+
+            await EnsureNotOwnRequestAsync(leaveRequest);
 
             leaveRequest.Status =
                 LeaveRequestStatus.Rejected;

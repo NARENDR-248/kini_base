@@ -7,6 +7,8 @@
 
         public string? ProfilePhotoUrl { get; set; }
         public int TotalRecords { get; set; }
+        /// <summary>Distinct students across all matching batches (not just this page); a student in two batches counts once.</summary>
+        public int TotalStudents { get; set; }
         public int Page { get; set; }
         public int PageSize { get; set; }
         public int TotalPages { get; set; }

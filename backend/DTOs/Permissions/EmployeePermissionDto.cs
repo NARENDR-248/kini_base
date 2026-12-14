@@ -17,5 +17,16 @@
         public bool CanDelete { get; set; }
 
         public bool CanAccess { get; set; }
+
+        /// <summary>Where the values come from: Employee, InstituteRole, RoleDefault or None (no access).</summary>
+        public string Source { get; set; } = EmployeePermissionSources.None;
+    }
+
+    public static class EmployeePermissionSources
+    {
+        public const string Employee = "Employee";
+        public const string InstituteRole = "InstituteRole";
+        public const string RoleDefault = "RoleDefault";
+        public const string None = "None";
     }
 }

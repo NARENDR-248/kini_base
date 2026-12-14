@@ -13,6 +13,8 @@ export const HR_DASHBOARD_NAVIGATION = [
   { title: 'MANAGEMENT', items: [
     { label: 'Students', icon: 'Users', path: '/employee/students', moduleId: 'students', description: 'Student records and enrollment details' },
     { label: 'Attendance', icon: 'CalendarCheck', path: E.HR_ATTENDANCE, moduleId: 'attendance', description: 'Daily attendance and employee records' },
+    { label: 'Shifts & Holidays', icon: 'CalendarDays', path: E.HR_SHIFTS, moduleId: 'shifts', description: 'Shifts, staff assignments, holidays and weekly offs' },
+    { label: 'Teaching & Workload', icon: 'CalendarCheck', path: E.HR_TEACHING, moduleId: 'attendance', description: 'Mentor classes, teaching hours and corrections' },
     { label: 'Leave Management', icon: 'ClipboardCheck', path: E.HR_LEAVE, moduleId: 'leave', description: 'Leave requests, balances and approvals' },
     { label: 'Performance', icon: 'TrendingUp', path: E.HR_PERFORMANCE, moduleId: 'performance', description: 'Employee reviews and performance' },
   ] },

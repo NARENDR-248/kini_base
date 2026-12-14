@@ -12,18 +12,13 @@ import toast from "react-hot-toast";
 import employeeAttendanceService from "@shared/services/employeeAttendanceService";
 import { formatWorkDuration, formatWorkTime } from "@shared/services/employeeWorkAttendance";
 import { getApiErrorMessage } from "@shared/services/apiServices";
-import Modal from "@shared/components/Modal";
 import KPI from "@/components/common/KPI";
-
-const emptyCorrectionForm = () => ({ employeeAttendanceId: "", requestedCheckIn: "", requestedCheckOut: "", reason: "" });
-
-// The backend's AttendanceCorrectionRequestDto expects full ISO date-times, not
-// bare times, so the entered clock time is combined with the selected record's date.
-const toIsoDateTime = (dateKeyValue, timeValue) => {
-  if (!dateKeyValue || !timeValue) return null;
-  const iso = new Date(`${dateKeyValue}T${timeValue}:00`);
-  return Number.isNaN(iso.getTime()) ? null : iso.toISOString();
-};
+import StaffCheckInNotice from "@shared/components/StaffCheckInNotice";
+import MyDailyStatuses from "@features/attendance-daily/MyDailyStatuses";
+import MyMonthlyStatement from "@features/attendance-monthly/MyMonthlyStatement";
+import MyCorrections from "@features/attendance-corrections/MyCorrections";
+import RequestCorrectionDialog from "@features/attendance-corrections/RequestCorrectionDialog";
+import { staffSecurityMessage } from "@shared/services/attendanceSetupApi";
 
 const dayKey = (date = new Date()) => {
   const year = date.getFullYear();
@@ -70,12 +65,13 @@ export default function EmployeeAttendance() {
   const [today, setToday] = useState(null);
   const [history, setHistory] = useState([]);
   const [busy, setBusy] = useState(false);
+  const [noticeKey, setNoticeKey] = useState(0);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [, tick] = useState(0);
+  // HRMS Phase 2: corrections go through the review workflow (MyCorrections below).
   const [correctionOpen, setCorrectionOpen] = useState(false);
-  const [correctionForm, setCorrectionForm] = useState(emptyCorrectionForm);
-  const [correctionSubmitting, setCorrectionSubmitting] = useState(false);
+  const [correctionsKey, setCorrectionsKey] = useState(0);
   const refresh = async () => {
     // GET /api/EmployeeAttendance/my and /my/report resolve the employee
     // from the bearer token — this page only ever shows the signed-in
@@ -149,48 +145,21 @@ export default function EmployeeAttendance() {
       const record = normalizeRecord(saved);
       setLoadError("");
       await refresh();
+      setNoticeKey((k) => k + 1);
       toast.success(
         working
           ? `Checked out at ${formatWorkTime(record.checkOut)}`
           : `Checked in at ${formatWorkTime(record.checkIn)}`,
       );
     } catch (error) {
-      const message = error?.response?.status === 403
+      // HRMS Phase 1 (D8): device-approval and office-network refusals carry their own message.
+      const message = staffSecurityMessage(error) ?? (error?.response?.status === 403
         ? "Your account is not authorized to record attendance. Ask the administrator to enable EmployeeAttendance access."
-        : getApiErrorMessage(error, "Unable to update attendance.");
+        : getApiErrorMessage(error, "Unable to update attendance."));
+      setNoticeKey((k) => k + 1);
       toast.error(message, { id: "employee-attendance-error", duration: 5000 });
     } finally {
       setBusy(false);
-    }
-  };
-  const submitCorrection = async (event) => {
-    event.preventDefault();
-    if (correctionSubmitting) return;
-    if (!correctionForm.employeeAttendanceId || !correctionForm.reason.trim()) {
-      toast.error("Please select the attendance record and provide a reason.");
-      return;
-    }
-    if (!correctionForm.requestedCheckIn && !correctionForm.requestedCheckOut) {
-      toast.error("Please provide a corrected check-in and/or check-out time.");
-      return;
-    }
-    const record = history.find((row) => String(row.id) === String(correctionForm.employeeAttendanceId));
-    setCorrectionSubmitting(true);
-    try {
-      await employeeAttendanceService.correctionRequest({
-        employeeAttendanceId: Number(correctionForm.employeeAttendanceId),
-        requestedCheckIn: toIsoDateTime(record?.date, correctionForm.requestedCheckIn),
-        requestedCheckOut: toIsoDateTime(record?.date, correctionForm.requestedCheckOut),
-        reason: correctionForm.reason.trim(),
-      });
-      toast.success("Correction request submitted.");
-      setCorrectionOpen(false);
-      setCorrectionForm(emptyCorrectionForm());
-      await refresh();
-    } catch (error) {
-      toast.error(getApiErrorMessage(error, "Unable to submit correction request."));
-    } finally {
-      setCorrectionSubmitting(false);
     }
   };
   if (loading) return <main className="mx-auto w-full max-w-[1500px]"><div className="h-40 animate-pulse rounded-2xl bg-slate-100" /></main>;
@@ -230,9 +199,7 @@ export default function EmployeeAttendance() {
         </div>
         <div className="flex items-center gap-2">
           <button
-            disabled={!history.length}
             onClick={() => setCorrectionOpen(true)}
-            title={history.length ? undefined : "No attendance records yet"}
             className="inline-flex items-center gap-2 rounded-xl border bg-white px-4 py-2.5 text-xs font-bold shadow-sm disabled:cursor-not-allowed disabled:opacity-50 dark:bg-slate-900"
           >
             <PenSquare className="h-4 w-4" />
@@ -259,6 +226,7 @@ export default function EmployeeAttendance() {
           </button>
         </div>
       )}
+      <StaffCheckInNotice refreshKey={noticeKey} />
       <section className="rounded-2xl border border-blue-200 bg-gradient-to-r from-white to-blue-50 p-4 shadow-sm dark:border-slate-700 dark:from-slate-900 dark:to-slate-800">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
@@ -343,83 +311,15 @@ export default function EmployeeAttendance() {
           </div>
         )}
       </section>
-      <Modal
-        open={correctionOpen}
-        onClose={() => { if (!correctionSubmitting) setCorrectionOpen(false); }}
-        title="Request Attendance Correction"
-        description="Ask your organization to review and correct a check-in/out record."
-        size="sm"
-        footer={
-          <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              disabled={correctionSubmitting}
-              onClick={() => setCorrectionOpen(false)}
-              className="rounded-xl border px-4 py-2 text-xs font-bold text-slate-600 disabled:opacity-50"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              form="attendance-correction-form"
-              disabled={correctionSubmitting}
-              className="rounded-xl bg-blue-600 px-4 py-2 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {correctionSubmitting ? "Submitting…" : "Submit Request"}
-            </button>
-          </div>
-        }
-      >
-        <form id="attendance-correction-form" onSubmit={submitCorrection} className="space-y-3">
-          <div>
-            <label className="mb-1 block text-xs font-bold text-slate-600">Attendance record</label>
-            <select
-              required
-              value={correctionForm.employeeAttendanceId}
-              onChange={(e) => setCorrectionForm((f) => ({ ...f, employeeAttendanceId: e.target.value }))}
-              className="w-full rounded-xl border px-3 py-2 text-sm"
-            >
-              <option value="" disabled>Select a date to correct</option>
-              {history.map((row) => (
-                <option key={row.id} value={row.id}>
-                  {dateLabel(row.date)} · {formatWorkTime(row.checkIn)} – {formatWorkTime(row.checkOut)}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="grid grid-cols-2 gap-2">
-            <div>
-              <label className="mb-1 block text-xs font-bold text-slate-600">Correct check-in</label>
-              <input
-                type="time"
-                value={correctionForm.requestedCheckIn}
-                onChange={(e) => setCorrectionForm((f) => ({ ...f, requestedCheckIn: e.target.value }))}
-                className="w-full rounded-xl border px-3 py-2 text-sm"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-bold text-slate-600">Correct check-out</label>
-              <input
-                type="time"
-                value={correctionForm.requestedCheckOut}
-                onChange={(e) => setCorrectionForm((f) => ({ ...f, requestedCheckOut: e.target.value }))}
-                className="w-full rounded-xl border px-3 py-2 text-sm"
-              />
-            </div>
-          </div>
-          <div>
-            <label className="mb-1 block text-xs font-bold text-slate-600">Reason</label>
-            <textarea
-              required
-              rows={3}
-              value={correctionForm.reason}
-              onChange={(e) => setCorrectionForm((f) => ({ ...f, reason: e.target.value }))}
-              placeholder="Explain why this record needs correction"
-              className="w-full rounded-xl border px-3 py-2 text-sm"
-            />
-          </div>
-        </form>
-      </Modal>
+      <MyDailyStatuses refreshKey={noticeKey} />
+      <MyMonthlyStatement className="mt-3" />
+      <MyCorrections className="mt-3" refreshKey={correctionsKey} onChanged={refresh} />
+      {correctionOpen && (
+        <RequestCorrectionDialog
+          onClose={() => setCorrectionOpen(false)}
+          onDone={() => { setCorrectionOpen(false); setCorrectionsKey((k) => k + 1); }}
+        />
+      )}
     </main>
   );
 }

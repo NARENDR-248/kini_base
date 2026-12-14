@@ -29,7 +29,8 @@ namespace TalentSphereAPI.Repositories
         public async Task<(
             IEnumerable<MentorListDto> Mentors,
             int TotalCount)> GetAllAsync(
-                MentorQueryParameters query)
+                MentorQueryParameters query,
+                int? onlyMentorId = null)
         {
             var organizationId =
                 OrganizationId;
@@ -38,7 +39,8 @@ namespace TalentSphereAPI.Repositories
                 .AsNoTracking()
                 .Where(x =>
                     x.OrganizationId == organizationId &&
-                    !x.IsDeleted)
+                    !x.IsDeleted &&
+                    (onlyMentorId == null || x.MentorId == onlyMentorId))
                 .Include(x => x.Courses)
                 .Include(x => x.Batches)
                 .AsQueryable();
@@ -180,58 +182,10 @@ namespace TalentSphereAPI.Repositories
         // CREATE MENTOR
         // =====================================================
 
-        public async Task<bool> CreateAsync(
-            CreateMentorDto dto)
-        {
-            var organizationId =
-                OrganizationId;
-
-            // Check duplicate mentor email
-            // inside current organization.
-            var emailExists =
-                await _context.Mentors
-                    .AnyAsync(m =>
-                        m.OrganizationId ==
-                            organizationId &&
-                        m.Email == dto.Email &&
-                        !m.IsDeleted);
-
-            if (emailExists)
-            {
-                throw new Exception(
-                    "Mentor email already exists in your organization.");
-            }
-
-            var mentor = new Mentor
-            {
-                OrganizationId =
-                    organizationId,
-
-                FirstName =
-                    dto.FirstName,
-
-                LastName =
-                    dto.LastName,
-
-                Email =
-                    dto.Email,
-
-                Phone =
-                    dto.Phone,
-
-                Status =
-                    dto.Status,
-
-                CreatedDate =
-                    DateTime.UtcNow
-            };
-
-            _context.Mentors.Add(mentor);
-
-            await _context.SaveChangesAsync();
-
-            return true;
-        }
+        // HRMS Phase 0 (B3): the legacy "insert a Mentors row only" create was removed. It wrote EmployeeId = 0
+        // (no Employees row, which the foreign key rejects) and left the mentor unable to use attendance, leave
+        // or teaching features. MentorService.CreateAsync now uses the common employee workflow, which creates
+        // the linked Users, Employees and Mentors rows together.
 
         // =====================================================
         // UPDATE MENTOR
@@ -282,6 +236,71 @@ namespace TalentSphereAPI.Repositories
             mentor.Email = dto.Email;
             mentor.Phone = dto.Phone;
             mentor.Status = dto.Status;
+
+            // =====================================================
+            // HRMS Phase 0 (B3, B4): keep the linked employee and login in step, found through the
+            // Mentors.EmployeeId -> Employees.UserId link (never by email, which may be what is changing).
+            // Saved in the same SaveChanges as the mentor, so all three change together or not at all.
+            // =====================================================
+
+            var employee = await _context.Employees
+                .FirstOrDefaultAsync(e =>
+                    e.EmployeeId == mentor.EmployeeId &&
+                    e.OrganizationId == organizationId &&
+                    !e.IsDeleted);
+
+            if (employee != null)
+            {
+                var email = dto.Email.Trim();
+
+                if (await _context.Employees.AnyAsync(e =>
+                        e.EmployeeId != employee.EmployeeId &&
+                        e.OrganizationId == organizationId &&
+                        e.Email == email &&
+                        !e.IsDeleted))
+                {
+                    throw new Exception(
+                        "Another employee with this email already exists in your organization.");
+                }
+
+                if (employee.UserId.HasValue &&
+                    await _context.Users.AnyAsync(u =>
+                        u.UserId != employee.UserId.Value &&
+                        u.Email == email &&
+                        !u.IsDeleted))
+                {
+                    throw new Exception(
+                        "This email is already used by another account.");
+                }
+
+                employee.FirstName = dto.FirstName;
+                employee.LastName = dto.LastName;
+                employee.Email = email;
+                employee.Phone = dto.Phone;
+
+                // Turning a mentor off deactivates the employee; turning them back on reactivates. A resigned
+                // employee stays resigned unless reactivated here explicitly.
+                if (!dto.Status)
+                    employee.Status = TalentSphereAPI.Services.Staff.StaffStatus.Inactive;
+                else if (TalentSphereAPI.Services.Staff.StaffStatus.IsBlocked(employee.Status))
+                    employee.Status = TalentSphereAPI.Services.Staff.StaffStatus.Active;
+                else
+                    employee.Status = TalentSphereAPI.Services.Staff.StaffStatus.NormalizeOrActive(employee.Status);
+
+                if (employee.UserId.HasValue)
+                {
+                    var login = await _context.Users
+                        .FirstOrDefaultAsync(u => u.UserId == employee.UserId.Value && !u.IsDeleted);
+
+                    if (login != null)
+                    {
+                        login.FirstName = dto.FirstName;
+                        login.LastName = dto.LastName;
+                        login.Email = email;
+                        login.Phone = dto.Phone;
+                    }
+                }
+            }
 
             // =====================================================
             // REMOVE CURRENT COURSE ALLOCATIONS
@@ -387,10 +406,64 @@ namespace TalentSphereAPI.Repositories
             mentor.DeletedBy =
                 "OrganizationAdmin";
 
+            // HRMS Phase 0 (B4): a removed mentor's employee record is deactivated (kept, never deleted, so
+            // attendance and teaching history stay intact) and the login stops working.
+            var employee = await _context.Employees
+                .FirstOrDefaultAsync(e =>
+                    e.EmployeeId == mentor.EmployeeId &&
+                    e.OrganizationId == organizationId &&
+                    !e.IsDeleted);
+
+            if (employee != null)
+                employee.Status = TalentSphereAPI.Services.Staff.StaffStatus.Inactive;
+
             await _context.SaveChangesAsync();
 
             return true;
         }
+        // =====================================================
+        // HRMS Phase 0: identity through the employee link
+        // =====================================================
+
+        /// <summary>The MentorId of the mentor whose employee record belongs to this login, in this organization.</summary>
+        public async Task<int?> GetMentorIdForUserAsync(int userId)
+        {
+            var organizationId = OrganizationId;
+
+            // Employees created before Users were linked have no UserId; like EmployeeProfileIdentityService,
+            // fall back to the login's email for those rows only.
+            var email = await _context.Users.AsNoTracking()
+                .Where(u => u.UserId == userId && u.OrganizationId == organizationId && !u.IsDeleted)
+                .Select(u => u.Email)
+                .FirstOrDefaultAsync();
+
+            return await (
+                from m in _context.Mentors.AsNoTracking()
+                join e in _context.Employees.AsNoTracking() on m.EmployeeId equals e.EmployeeId
+                where (e.UserId == userId || (e.UserId == null && email != null && e.Email == email)) &&
+                      m.OrganizationId == organizationId &&
+                      e.OrganizationId == organizationId &&
+                      !m.IsDeleted && !e.IsDeleted
+                orderby e.UserId == userId descending
+                select (int?)m.MentorId)
+                .FirstOrDefaultAsync();
+        }
+
+        /// <summary>The login (UserId) linked to a mentor through its employee record.</summary>
+        public async Task<int?> GetUserIdForMentorAsync(int mentorId)
+        {
+            var organizationId = OrganizationId;
+
+            return await (
+                from m in _context.Mentors.AsNoTracking()
+                join e in _context.Employees.AsNoTracking() on m.EmployeeId equals e.EmployeeId
+                where m.MentorId == mentorId &&
+                      m.OrganizationId == organizationId &&
+                      e.OrganizationId == organizationId
+                select e.UserId)
+                .FirstOrDefaultAsync();
+        }
+
         // =====================================================
         // GET MENTOR ID BY EMAIL
         // =====================================================

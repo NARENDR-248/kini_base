@@ -25,5 +25,11 @@
         public DateTime EndDate { get; set; }
 
         public string Status { get; set; } = string.Empty;
+
+        /// <summary>Students with at least one submitted attempt (retakes count once).</summary>
+        public int Attempted { get; set; }
+
+        /// <summary>Students with at least one passing submitted attempt.</summary>
+        public int Passed { get; set; }
     }
 }

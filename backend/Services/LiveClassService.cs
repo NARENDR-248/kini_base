@@ -5,6 +5,8 @@ using TalentSphereAPI.Models;
 using TalentSphereAPI.Providers;
 using TalentSphereAPI.Services;
 using TalentSphereAPI.Services.Interfaces;
+using TalentSphereAPI.Models.ModuleProgress;
+using TalentSphereAPI.Services.ModuleProgress;
 
 namespace TalentSphereAPI.Services
 {
@@ -15,13 +17,16 @@ namespace TalentSphereAPI.Services
         private readonly IAttendanceService _attendanceService;
         private readonly INotificationService _notificationService;
         private readonly IAttendanceProcessor _attendanceProcessor;
+        private readonly IModuleProgressService _moduleProgress;
         public LiveClassService(
     ApplicationDbContext context,
     IAttendanceService attendanceService,
     INotificationService notificationService,
     IMeetingProviderFactory meetingProviderFactory,
-    IAttendanceProcessor attendanceProcessor)
+    IAttendanceProcessor attendanceProcessor,
+    IModuleProgressService moduleProgress)
         {
+            _moduleProgress = moduleProgress;
             _context = context;
             _attendanceService = attendanceService;
             _notificationService = notificationService;
@@ -29,19 +34,94 @@ namespace TalentSphereAPI.Services
             _attendanceProcessor = attendanceProcessor;
         }
         // =========================================================
+        // CALLER SCOPE
+        // =========================================================
+        // actor == null is a system caller (e.g. the Zoom webhook).
+        // Everyone else only sees classes of their own organization:
+        // students only their batch's classes, mentors only classes
+        // they teach (class mentor, batch mentor or module mentor).
+
+        private IQueryable<LiveClass> Visible(
+            IQueryable<LiveClass> query,
+            ProgressActor? actor)
+        {
+            if (actor == null)
+                return query;
+
+            var org = actor.OrganizationId;
+            query = query.Where(x => _context.Batches.Any(b =>
+                b.BatchId == x.BatchId && b.OrganizationId == org));
+
+            if (actor.Kind == ProgressActorKind.Student)
+            {
+                var studentId = actor.StudentId;
+                query = query.Where(x => _context.Students.Any(s =>
+                    s.StudentId == studentId && s.BatchId == x.BatchId));
+            }
+            else if (actor.Kind == ProgressActorKind.Mentor)
+            {
+                var mentorId = actor.MentorId;
+                query = query.Where(x =>
+                    x.MentorId == mentorId ||
+                    _context.Batches.Any(b => b.BatchId == x.BatchId && b.MentorId == mentorId) ||
+                    _context.BatchModuleAssignments.Any(a =>
+                        a.BatchId == x.BatchId && a.ModuleId == x.ModuleId && a.MentorId == mentorId));
+            }
+
+            return query;
+        }
+
+        /// <summary>
+        /// Loads a class the caller may change. Another organization's class (or a
+        /// student) gets null (404); a mentor of the same organization who does not
+        /// teach the class or its module gets 403.
+        /// </summary>
+        private async Task<LiveClass?> ManageableAsync(int id, ProgressActor? actor)
+        {
+            var entity = await _context.LiveClasses.FindAsync(id);
+            if (entity == null || actor == null)
+                return entity;
+
+            var inOrg = await _context.Batches.AnyAsync(b =>
+                b.BatchId == entity.BatchId && b.OrganizationId == actor.OrganizationId);
+            if (!inOrg || actor.Kind == ProgressActorKind.Student)
+                return null;
+
+            if (actor.Kind == ProgressActorKind.Mentor)
+            {
+                var teaches =
+                    entity.MentorId == actor.MentorId ||
+                    await _context.BatchModuleAssignments.AnyAsync(a =>
+                        a.BatchId == entity.BatchId && a.ModuleId == entity.ModuleId && a.MentorId == actor.MentorId);
+                if (!teaches)
+                    throw ModuleProgressException.Forbidden("You can only change classes you teach.");
+            }
+
+            return entity;
+        }
+
+        private async Task EnsureNoReportAsync(int liveClassId, string action)
+        {
+            if (await _context.ClassCompletionReports.AnyAsync(r => r.LiveClassId == liveClassId))
+                throw ModuleProgressException.Conflict(
+                    "CLASS_REPORTED",
+                    $"This class already has a completion report, so it cannot be {action}.");
+        }
+
+        // =========================================================
         // GET ALL
         // =========================================================
 
         public async Task<(
             IEnumerable<LiveClassResponseDto> Classes,
             int TotalCount)>
-            GetAllAsync(LiveClassQueryParameters query)
+            GetAllAsync(LiveClassQueryParameters query, ProgressActor? actor = null)
         {
-            var liveClasses = _context.LiveClasses
+            var liveClasses = Visible(_context.LiveClasses
                 .Include(x => x.Course)
                 .Include(x => x.Batch)
                 .Include(x => x.Mentor)
-                .AsQueryable();
+                .AsQueryable(), actor);
 
             if (!string.IsNullOrWhiteSpace(query.Search))
             {
@@ -123,7 +203,21 @@ namespace TalentSphereAPI.Services
 
                         AttendanceCount =
     x.Attendances.Count(a =>
-        a.FirstJoinTime.HasValue)
+        a.FirstJoinTime.HasValue),
+
+                        ModuleId = x.ModuleId,
+
+                        TopicId = x.TopicId,
+
+                        ClassType = x.ClassType,
+                        DeliveryMode = x.DeliveryMode,
+                        Classroom = x.Classroom,
+                        ModuleName = _context.CourseModules.Where(m => m.ModuleId == x.ModuleId).Select(m => m.ModuleName).FirstOrDefault(),
+                        TopicName = _context.CourseTopics.Where(t => t.TopicId == x.TopicId).Select(t => t.TopicName).FirstOrDefault(),
+                        Homework = _context.ClassSessions.Where(s => s.LiveClassId == x.LiveClassId).Select(s => s.Homework).FirstOrDefault(),
+
+                        HasCompletionReport =
+                            _context.ClassCompletionReports.Any(r => r.LiveClassId == x.LiveClassId)
                     })
                     .ToListAsync();
 
@@ -135,13 +229,13 @@ namespace TalentSphereAPI.Services
         // =========================================================
 
         public async Task<LiveClassResponseDto?>
-            GetByIdAsync(int id)
+            GetByIdAsync(int id, ProgressActor? actor = null)
         {
-            return await _context.LiveClasses
+            return await Visible(_context.LiveClasses
                 .Include(x => x.Course)
                 .Include(x => x.Batch)
                 .Include(x => x.Mentor)
-                .Include(x => x.Attendances)
+                .Include(x => x.Attendances), actor)
                 .Where(x => x.LiveClassId == id)
                 .Select(x => new LiveClassResponseDto
                 {
@@ -190,7 +284,17 @@ namespace TalentSphereAPI.Services
                         x.Status,
                     AttendanceCount =
     x.Attendances.Count(a =>
-        a.FirstJoinTime.HasValue)
+        a.FirstJoinTime.HasValue),
+                    ModuleId = x.ModuleId,
+                    TopicId = x.TopicId,
+                    ClassType = x.ClassType,
+                    DeliveryMode = x.DeliveryMode,
+                    Classroom = x.Classroom,
+                    ModuleName = _context.CourseModules.Where(m => m.ModuleId == x.ModuleId).Select(m => m.ModuleName).FirstOrDefault(),
+                    TopicName = _context.CourseTopics.Where(t => t.TopicId == x.TopicId).Select(t => t.TopicName).FirstOrDefault(),
+                    Homework = _context.ClassSessions.Where(s => s.LiveClassId == x.LiveClassId).Select(s => s.Homework).FirstOrDefault(),
+                    HasCompletionReport =
+                        _context.ClassCompletionReports.Any(r => r.LiveClassId == x.LiveClassId)
                 })
                 .FirstOrDefaultAsync();
         }
@@ -200,7 +304,7 @@ namespace TalentSphereAPI.Services
         // =========================================================
 
         public async Task<LiveClassResponseDto>
-            CreateAsync(CreateLiveClassDto dto)
+            CreateAsync(CreateLiveClassDto dto, ProgressActor? actor = null)
         {
             if (dto == null)
                 throw new ArgumentNullException(nameof(dto));
@@ -245,7 +349,7 @@ namespace TalentSphereAPI.Services
                 .AsNoTracking()
                 .FirstOrDefaultAsync(b => b.BatchId == dto.BatchId);
 
-            if (batch == null)
+            if (batch == null || (actor != null && batch.OrganizationId != actor.OrganizationId))
                 throw new KeyNotFoundException($"Batch {dto.BatchId} was not found.");
 
             if (batch.CourseId != course.CourseId)
@@ -276,24 +380,18 @@ namespace TalentSphereAPI.Services
                     "The selected module does not belong to the selected course.");
             }
 
-            var completion = await _context.BatchModuleCompletions
-                .AsNoTracking()
-                .FirstOrDefaultAsync(x =>
-                    x.BatchId == dto.BatchId &&
-                    x.CourseId == dto.CourseId &&
-                    x.ModuleId == dto.ModuleId);
-
-            if (completion?.IsCompleted == true)
-            {
-                throw new ArgumentException(
-                    "This module is already completed for the selected batch and cannot be scheduled again.");
-            }
+            // Syllabus rules (approved version, module/topic, Regular vs Revision,
+            // completed modules, the caller's module assignment). Returns the
+            // mentor who teaches this module for the batch.
+            var classType = ClassTypes.Normalize(dto.ClassType) ?? dto.ClassType ?? string.Empty;
+            var mentorId = await _moduleProgress.ValidateScheduleAsync(
+                actor, batch.BatchId, course.CourseId, module.ModuleId, dto.TopicId, classType);
 
             var scheduledDate = dto.ScheduledDate.Date;
 
             // Prevent overlapping classes for the assigned mentor.
             var mentorOverlap = await _context.LiveClasses.AnyAsync(x =>
-                x.MentorId == batch.MentorId &&
+                x.MentorId == mentorId &&
                 x.ScheduledDate.Date == scheduledDate &&
                 x.Status != "Cancelled" &&
                 dto.StartTime < x.EndTime &&
@@ -322,9 +420,11 @@ namespace TalentSphereAPI.Services
 
                 // Required mapping: persist the selected module.
                 ModuleId = module.ModuleId,
+                TopicId = dto.TopicId,
+                ClassType = classType,
 
-                // The batch is the source of truth for mentor assignment.
-                MentorId = batch.MentorId,
+                // The module's mentor for this batch (batch mentor unless reassigned).
+                MentorId = mentorId,
 
                 // Keep the date and time-of-day separate; do not apply a UTC
                 // conversion to TimeSpan values.
@@ -408,14 +508,15 @@ namespace TalentSphereAPI.Services
 
         public async Task<bool> UpdateAsync(
             int id,
-            UpdateLiveClassDto dto)
+            UpdateLiveClassDto dto,
+            ProgressActor? actor = null)
         {
-            var entity =
-                await _context.LiveClasses
-                    .FindAsync(id);
+            var entity = await ManageableAsync(id, actor);
 
             if (entity == null)
                 return false;
+
+            await EnsureNoReportAsync(id, "changed");
 
             // -----------------------------------------------------
             // Status validation
@@ -483,7 +584,7 @@ namespace TalentSphereAPI.Services
                     .FirstOrDefaultAsync(
                         b => b.BatchId == dto.BatchId);
 
-            if (batch == null)
+            if (batch == null || (actor != null && batch.OrganizationId != actor.OrganizationId))
             {
                 throw new Exception(
                     "Batch not found.");
@@ -516,17 +617,9 @@ namespace TalentSphereAPI.Services
                 throw new ArgumentException(
                     "The selected module does not belong to this course.");
 
-            var completion = await _context.BatchModuleCompletions
-                .FirstOrDefaultAsync(x =>
-                    x.BatchId == dto.BatchId &&
-                    x.CourseId == dto.CourseId &&
-                    x.ModuleId == dto.ModuleId);
-
-            if (completion?.IsCompleted == true)
-            {
-                throw new ArgumentException(
-                    "This module is already completed for the selected batch and cannot be scheduled again.");
-            }
+            var classType = ClassTypes.Normalize(dto.ClassType) ?? dto.ClassType ?? string.Empty;
+            var mentorId = await _moduleProgress.ValidateScheduleAsync(
+                actor, batch.BatchId, dto.CourseId, dto.ModuleId, dto.TopicId, classType);
 
             // -----------------------------------------------------
             // Prevent changing meeting platform
@@ -548,7 +641,7 @@ namespace TalentSphereAPI.Services
             var mentorOverlap =
                 await _context.LiveClasses.AnyAsync(x =>
                     x.LiveClassId != id &&
-                    x.MentorId == batch.MentorId &&
+                    x.MentorId == mentorId &&
                     x.ScheduledDate.Date ==
                         dto.ScheduledDate.Date &&
                     x.Status != "Cancelled" &&
@@ -600,8 +693,14 @@ namespace TalentSphereAPI.Services
             entity.ModuleId =
                 dto.ModuleId;
 
+            entity.TopicId =
+                dto.TopicId;
+
+            entity.ClassType =
+                classType;
+
             entity.MentorId =
-                batch.MentorId;
+                mentorId;
 
             entity.ScheduledDate =
                 dto.ScheduledDate.Date;
@@ -667,14 +766,14 @@ namespace TalentSphereAPI.Services
         // DELETE
         // =========================================================
 
-        public async Task<bool> DeleteAsync(int id)
+        public async Task<bool> DeleteAsync(int id, ProgressActor? actor = null)
         {
-            var entity =
-                await _context.LiveClasses
-                    .FindAsync(id);
+            var entity = await ManageableAsync(id, actor);
 
             if (entity == null)
                 return false;
+
+            await EnsureNoReportAsync(id, "deleted");
 
             if (entity.Status == "Live")
             {
@@ -704,11 +803,9 @@ namespace TalentSphereAPI.Services
         // START CLASS
         // =========================================================
 
-        public async Task<bool> StartClassAsync(int id)
+        public async Task<bool> StartClassAsync(int id, ProgressActor? actor = null)
         {
-            var entity =
-                await _context.LiveClasses
-                    .FindAsync(id);
+            var entity = await ManageableAsync(id, actor);
 
             if (entity == null)
                 return false;
@@ -779,11 +876,10 @@ namespace TalentSphereAPI.Services
 
         public async Task<bool> EndClassAsync(
             int id,
-            DateTime? endedAtUtc = null)
+            DateTime? endedAtUtc = null,
+            ProgressActor? actor = null)
         {
-            var entity =
-                await _context.LiveClasses
-                    .FindAsync(id);
+            var entity = await ManageableAsync(id, actor);
 
             if (entity == null)
                 return false;
@@ -975,14 +1071,15 @@ namespace TalentSphereAPI.Services
         // CANCEL CLASS
         // =========================================================
 
-        public async Task<bool> CancelClassAsync(int id)
+        public async Task<bool> CancelClassAsync(int id, ProgressActor? actor = null)
         {
-            var entity =
-                await _context.LiveClasses
-                    .FindAsync(id);
+            var entity = await ManageableAsync(id, actor);
 
             if (entity == null)
                 return false;
+
+            if (entity.Status != "Cancelled")
+                await EnsureNoReportAsync(id, "cancelled");
 
             if (entity.Status == "Completed")
             {
@@ -1049,16 +1146,16 @@ namespace TalentSphereAPI.Services
         // =========================================================
 
         public async Task<IEnumerable<LiveClassListDto>>
-            GetTodaysClassesAsync()
+            GetTodaysClassesAsync(ProgressActor? actor = null)
         {
             var today =
                 DateTime.Today;
 
-            return await _context.LiveClasses
+            return await Visible(_context.LiveClasses
                 .Include(x => x.Course)
                 .Include(x => x.Batch)
                 .Include(x => x.Mentor)
-                .Include(x => x.Attendances)
+                .Include(x => x.Attendances), actor)
                 .Where(x =>
                     x.ScheduledDate.Date ==
                     today)

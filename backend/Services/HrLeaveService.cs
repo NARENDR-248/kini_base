@@ -595,6 +595,8 @@ namespace TalentSphereAPI.Services
                 throw new InvalidOperationException(
                     "Only pending leave requests can be approved.");
 
+            await EnsureNotOwnRequestAsync(leave);
+
             var overlappingApproved = await _context.LeaveRequests
                 .AnyAsync(x =>
                     x.LeaveRequestId != leave.LeaveRequestId &&
@@ -664,6 +666,8 @@ namespace TalentSphereAPI.Services
             if (leave.Status != LeaveRequestStatus.Pending)
                 throw new InvalidOperationException(
                     "Only pending leave requests can be rejected.");
+
+            await EnsureNotOwnRequestAsync(leave);
 
             leave.Status = LeaveRequestStatus.Rejected;
             leave.ApprovedBy = GetCurrentUserId();
@@ -1168,6 +1172,22 @@ namespace TalentSphereAPI.Services
         // ============================================================
         // CURRENT USER
         // ============================================================
+
+        // HRMS Phase 0 (B14): nobody decides their own leave request. An HR user's own leave goes to the
+        // organization admin (or another HR user with leave permissions).
+        // Decided by role and employee identity: only an employee-role caller can own a leave request, and
+        // only when their own employee record is the one on the request. (An organization admin's token id is
+        // the OrganizationId, so comparing raw ids could block an admin by coincidence.)
+        private async Task EnsureNotOwnRequestAsync(LeaveRequest leave)
+        {
+            var mine = await TalentSphereAPI.Services.Staff.StaffIdentity.CurrentEmployeeIdAsync(
+                _context, _httpContextAccessor.HttpContext?.User, OrganizationId);
+            if (mine.HasValue && mine.Value == leave.EmployeeId)
+            {
+                throw new UnauthorizedAccessException(
+                    "You cannot approve or reject your own leave request.");
+            }
+        }
 
         private int GetCurrentUserId()
         {

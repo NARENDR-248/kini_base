@@ -167,7 +167,9 @@ namespace TalentSphereAPI.Services
                     CreatedAt =
                         x.CreatedAt,
                     ReadAt =
-                        x.ReadAt
+                        x.ReadAt,
+                    Link =
+                        x.Link
                 });
         }
 
@@ -260,7 +262,9 @@ namespace TalentSphereAPI.Services
                     CreatedAt =
                         x.CreatedAt,
                     ReadAt =
-                        x.ReadAt
+                        x.ReadAt,
+                    Link =
+                        x.Link
                 });
         }
 
@@ -966,7 +970,9 @@ namespace TalentSphereAPI.Services
                         x.CreatedAt,
 
                     ReadAt =
-                        x.ReadAt
+                        x.ReadAt,
+                    Link =
+                        x.Link
                 });
         }
 
@@ -1032,7 +1038,8 @@ namespace TalentSphereAPI.Services
             string senderType,
             int recipientId,
             string senderName,
-            string message)
+            string message,
+            int? messageId = null)
         {
             var notificationMessage =
                 string.IsNullOrWhiteSpace(message)
@@ -1069,6 +1076,12 @@ namespace TalentSphereAPI.Services
                         DateTime.UtcNow
                 };
 
+            // Where the recipient's portal opens this conversation. The conversation id is the
+            // navigation key; the message id only lets the chat scroll to the message.
+            var chatQuery =
+                $"?conversationId={conversationId}" +
+                (messageId is > 0 ? $"&messageId={messageId}" : string.Empty);
+
             // =========================================================
             // RECIPIENT
             // =========================================================
@@ -1085,6 +1098,9 @@ namespace TalentSphereAPI.Services
 
                 notification.CreatedByMentorId =
                     senderId;
+
+                notification.Link =
+                    "/student/mentor-chat" + chatQuery;
             }
             else if (senderType.Equals(
                          "Student",
@@ -1095,6 +1111,9 @@ namespace TalentSphereAPI.Services
 
                 notification.MentorId =
                     recipientId;
+
+                notification.Link =
+                    "/mentor/messages" + chatQuery;
             }
             else
             {
@@ -1143,7 +1162,10 @@ namespace TalentSphereAPI.Services
                         notification.CreatedAt,
 
                     ReadAt =
-                        notification.ReadAt
+                        notification.ReadAt,
+
+                    Link =
+                        notification.Link
                 };
 
             if (senderType.Equals(

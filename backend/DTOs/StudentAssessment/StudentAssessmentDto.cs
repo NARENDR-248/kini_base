@@ -36,6 +36,16 @@
 
         public string Status { get; set; } = string.Empty;
 
+        // ---- Phase 7J ----
+        public int AttemptNo { get; set; }
+        public int? MaxAttempts { get; set; }
+        /// <summary>Server clock when this was produced; the page counts down from RemainingSeconds, never its own clock.</summary>
+        public DateTime ServerTime { get; set; }
+        /// <summary>Answers already saved for this attempt (restored after a refresh or on another device).</summary>
+        public List<SavedAnswerDto> SavedAnswers { get; set; } = new();
+        /// <summary>The page records activity (tab switches, fullscreen exits…) for review. Shown to the student before starting.</summary>
+        public bool Monitored { get; set; }
+
         public List<StudentAssessmentQuestionDto> Questions { get; set; }
             = new();
     }
@@ -63,5 +73,11 @@
         public int OptionId { get; set; }
 
         public string OptionText { get; set; } = string.Empty;
+    }
+
+    public class SavedAnswerDto
+    {
+        public int QuestionId { get; set; }
+        public int? SelectedOptionId { get; set; }
     }
 }

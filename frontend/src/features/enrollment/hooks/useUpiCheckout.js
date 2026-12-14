@@ -166,11 +166,11 @@ export default function useUpiCheckout({ enabled, courses, getStudent, onAllSubm
   useEffect(() => {
     if (!isYoupiPaymentMode || !enabled || phase !== "paying" || !currentToken) return undefined;
     let stopped = false;
-    const check = () => guestEnrollmentApi.youpiAvailable().then((available) => { if (!stopped) setYoupiOnline(available); });
+    const check = () => guestEnrollmentApi.youpiAvailable(currentEnrollmentId, currentToken).then((available) => { if (!stopped) setYoupiOnline(available); });
     check();
     const timer = window.setInterval(check, YOUPI_AVAILABILITY_MS);
     return () => { stopped = true; window.clearInterval(timer); };
-  }, [enabled, phase, currentToken]);
+  }, [enabled, phase, currentToken, currentEnrollmentId]);
 
   const startYoupi = useCallback(async () => {
     if (!current?.guestAccessToken || youpi.starting) return;

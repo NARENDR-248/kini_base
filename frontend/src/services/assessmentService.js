@@ -172,6 +172,19 @@ export const assessmentService = {
     return normalizeAttempt(requireRecord(response, "Student assessment"));
   },
   getResult: (studentAssessmentId) => apiClient.get(API_ENDPOINTS.studentAssessment.result(studentAssessmentId)).then(getPayload),
+  // Phase 7J (mentors / institute admins): live monitoring, review, report and per-exam security settings.
+  getExamMonitor: (assessmentId) => apiClient.get(`/api/Assessment/${encodeURIComponent(assessmentId)}/monitor`).then(getPayload),
+  getAttemptTimeline: (attemptId) => apiClient.get(`/api/Assessment/attempts/${encodeURIComponent(attemptId)}/timeline`).then(getPayload),
+  reviewAttempt: (attemptId, action, note) => apiClient.post(`/api/Assessment/attempts/${encodeURIComponent(attemptId)}/review`, { action, note }).then(getPayload),
+  getExamSecurityReport: (params) => apiClient.get("/api/Assessment/exam-security/report", { params }).then(getPayload),
+  getExamSecurity: (assessmentId) => apiClient.get(`/api/Assessment/${encodeURIComponent(assessmentId)}/security`).then(getPayload),
+  saveExamSecurity: (assessmentId, settings) => apiClient.put(`/api/Assessment/${encodeURIComponent(assessmentId)}/security`, settings).then(getPayload),
+  // Phase 7J: autosave one answer (null clears it). Refused by the server after the deadline.
+  saveAnswer: (studentAssessmentId, questionId, selectedOptionId) =>
+    apiClient.put(`/api/StudentAssessment/${encodeURIComponent(studentAssessmentId)}/answers/${encodeURIComponent(questionId)}`, { selectedOptionId }).then(getPayload),
+  // Phase 7J: exam page activity for mentor review: [{ type, count, clientTime }].
+  recordExamEvents: (studentAssessmentId, events) =>
+    apiClient.post(`/api/StudentAssessment/${encodeURIComponent(studentAssessmentId)}/events`, { events }).then(getPayload),
   generateWithAI: (payload) => apiClient.post("/api/AI/assessment/generate", payload, { timeout: 60000 }).then(getPayload),
 };
 

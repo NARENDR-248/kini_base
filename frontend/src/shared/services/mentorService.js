@@ -67,9 +67,9 @@ export const getMentorDashboardAttendance = (mentorId) => mentorDashboardRequest
 // widgets reading the same endpoint) share one in-flight request instead of
 // firing duplicate network calls.
 const widgetRequests = new Map()
-const getMentorWidget = (endpoint) => {
+const getMentorWidget = (endpoint, load = () => apiClient.get(endpoint, { skipAuthRedirect: true }).then(getPayload)) => {
   if (widgetRequests.has(endpoint)) return widgetRequests.get(endpoint)
-  const request = apiClient.get(endpoint, { skipAuthRedirect: true }).then(getPayload)
+  const request = load()
   widgetRequests.set(endpoint, request)
   request.then(() => widgetRequests.delete(endpoint), () => widgetRequests.delete(endpoint))
   return request
@@ -77,7 +77,27 @@ const getMentorWidget = (endpoint) => {
 
 export const getMentorDashboardCourses = () => getMentorWidget(API_ENDPOINTS.mentorDashboard.courses)
 export const getMentorDashboardCourseSyllabus = (courseId) => getMentorWidget(API_ENDPOINTS.mentorDashboard.courseSyllabus(courseId))
-export const getMentorDashboardBatches = () => getMentorWidget(API_ENDPOINTS.mentorDashboard.batches)
+// The batches endpoint is paged (server default 10, max 100). Read every page so batch lists,
+// lookups by id and totals never depend on which page happens to be loaded.
+const MENTOR_BATCH_PAGE_SIZE = 100
+const loadAllMentorBatches = async () => {
+  const endpoint = API_ENDPOINTS.mentorDashboard.batches
+  const loadPage = (page) => apiClient
+    .get(endpoint, { skipAuthRedirect: true, params: { page, pageSize: MENTOR_BATCH_PAGE_SIZE } })
+    .then(getPayload)
+  const first = await loadPage(1)
+  const totalPages = Number(first?.totalPages ?? 1)
+  if (!Array.isArray(first?.batches) || !(totalPages > 1)) return first
+  const rest = await Promise.all(Array.from({ length: totalPages - 1 }, (_, index) => loadPage(index + 2)))
+  return {
+    ...first,
+    page: 1,
+    pageSize: first.totalRecords ?? first.batches.length,
+    totalPages: 1,
+    batches: [...first.batches, ...rest.flatMap((payload) => (Array.isArray(payload?.batches) ? payload.batches : []))],
+  }
+}
+export const getMentorDashboardBatches = () => getMentorWidget(API_ENDPOINTS.mentorDashboard.batches, loadAllMentorBatches)
 export const getMentorDashboardStudents = () => getMentorWidget(API_ENDPOINTS.mentorDashboard.students)
 export const getMentorDashboardClasses = () => getMentorWidget(API_ENDPOINTS.mentorDashboard.classes)
 

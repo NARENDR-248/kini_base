@@ -80,14 +80,26 @@ namespace TalentSphereAPI.Controllers
                 "Payment submitted successfully. Waiting for organization verification.",
                 await _service.SubmitPaymentAsync(enrollmentId, Token, dto, IdempotencyKey, ct))));
 
-        // GET /api/v1/guest/enrollments/youpi-availability  — whether to offer "Pay online with UPI"
+        // GET /api/v1/guest/enrollments/youpi-availability  — superseded: availability depends on the
+        // enrollment's institute (its own merchant). Kept for old clients; always "not available".
         [HttpGet("youpi-availability")]
         [EnableRateLimiting(RateLimitPolicies.PublicEnrollmentRead)]
-        public async Task<IActionResult> GetYoupiAvailability([FromServices] IYoupiGatewayClient youpi, CancellationToken ct)
+        public IActionResult GetYoupiAvailability()
         {
             Response.Headers.CacheControl = "no-store";
-            return Ok(EnrollmentApi.Success("Online UPI availability", new { available = await youpi.IsAcceptingPaymentsAsync(ct) }));
+            return Ok(EnrollmentApi.Success("Online UPI availability", new { available = false }));
         }
+
+        // GET /api/v1/guest/enrollments/{id}/youpi-availability  — "Pay online with UPI" for THIS enrollment's institute
+        [HttpGet("{enrollmentId:int}/youpi-availability")]
+        [EnableRateLimiting(RateLimitPolicies.PublicEnrollmentRead)]
+        public Task<IActionResult> GetEnrollmentYoupiAvailability(int enrollmentId, CancellationToken ct) =>
+            Run(async () =>
+            {
+                Response.Headers.CacheControl = "no-store";
+                return Ok(EnrollmentApi.Success("Online UPI availability",
+                    new { available = await _service.IsYoupiAvailableAsync(enrollmentId, Token, ct) }));
+            });
 
         // POST /api/v1/guest/enrollments/{id}/youpi-checkout  — hosted YOUPI PG UPI checkout
         [HttpPost("{enrollmentId:int}/youpi-checkout")]

@@ -37,6 +37,15 @@ namespace TalentSphereAPI.Authorization
             var roleClaim =
                 context.User.FindFirst(ClaimTypes.Role)?.Value;
 
+            // Platform Super Admins live in the SuperAdmins table. Their token's
+            // id is a SuperAdminId, never a Users.UserId, so it must not be
+            // looked up as an organization user (it would borrow that user's
+            // organization permissions). Super Admin APIs use [Authorize(Roles = "SuperAdmin")].
+            if (string.Equals(roleClaim, "SuperAdmin", StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
             // ============================================================
             // 3. ORGANIZATION ADMIN
             //
@@ -89,9 +98,11 @@ namespace TalentSphereAPI.Authorization
             // 6. SUPER ADMIN
             // ============================================================
 
+            // A Users row with Role = SuperAdmin is not a platform admin (those
+            // are in SuperAdmins) and gets no bypass: public registration could
+            // previously assign that role.
             if (user.Role == UserRole.SuperAdmin)
             {
-                context.Succeed(requirement);
                 return;
             }
 

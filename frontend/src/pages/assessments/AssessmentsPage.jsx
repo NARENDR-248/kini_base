@@ -1,12 +1,14 @@
 import useDashboardFormReturn from '@shared/hooks/useDashboardFormReturn';
 /* eslint-disable react-hooks/set-state-in-effect */
 import { useEffect, useMemo, useState } from "react";
-import { Activity, AlertTriangle, ArrowUpDown, BarChart3, CalendarClock, CheckCircle2, CircleCheck, ClipboardList, Clock, Eye, Filter, LockKeyhole, Pencil, Plus, RotateCcw, Search, Send, Settings2, Trash2, X, Users, FileText } from "lucide-react";
+import { Activity, AlertTriangle, ShieldCheck, ArrowUpDown, BarChart3, CalendarClock, CheckCircle2, CircleCheck, ClipboardList, Clock, Eye, Filter, LockKeyhole, Pencil, Plus, RotateCcw, Search, Send, Settings2, Trash2, X, Users, FileText } from "lucide-react";
 import { useLocation, useSearchParams } from "react-router-dom";
 import toast from "react-hot-toast";
 import { useAssessments } from "../../hooks/useAssessments";
 import CreateAssessment from "./CreateAssessment";
 import AssessmentResults from "./AssessmentResults";
+import ExamMonitorPanel from "./ExamMonitorPanel";
+import ExamSecurityReport from "./ExamSecurityReport";
 import assessmentService, { toAssessmentScheduleTimestamp, toQuestionPayload } from "../../services/assessmentService";
 import {
   OrgEmpty,
@@ -92,6 +94,8 @@ export default function AssessmentsPage() {
     [drawer, setDrawer] = useState(false),
     [editing, setEditing] = useState(null),
     [results, setResults] = useState(null),
+    [monitoring, setMonitoring] = useState(null),
+    [showSecurityReport, setShowSecurityReport] = useState(false),
     [editingLoading, setEditingLoading] = useState(false),
     [publishingId, setPublishingId] = useState(null),
     [deleteTarget, setDeleteTarget] = useState(null),
@@ -317,6 +321,9 @@ export default function AssessmentsPage() {
         <button type="button" className="kx-btn kx-btn--ghost" style={{ height: "calc(44px * var(--ui-space))" }} aria-expanded={showAdvanced} onClick={() => setShowAdvanced((value) => !value)}>
           <Filter aria-hidden="true" /> Filters{advancedActive ? " (1)" : ""}
         </button>
+        <button type="button" className="kx-btn kx-btn--ghost" style={{ height: "calc(44px * var(--ui-space))" }} onClick={() => setShowSecurityReport(true)}>
+          <ShieldCheck aria-hidden="true" /> Exam security report
+        </button>
         {showAdvanced && (
           <div style={{ display: "flex", flexWrap: "wrap", alignItems: "flex-end", gap: 12, width: "100%" }}>
             <label style={{ display: "grid", gap: 4, fontSize: 12.5, fontWeight: 600, color: "var(--kx-muted)" }}>
@@ -437,6 +444,7 @@ export default function AssessmentsPage() {
                           openUp={index >= rows.length - 2 && rows.length > 3}
                           items={[
                             { label: "View results", icon: Eye, onClick: () => setResults({ ...a, batch: a.batchName || getBatch(a.batchId)?.name }) },
+                            { label: "Monitor exam", icon: ShieldCheck, onClick: () => setMonitoring(a) },
                             editable && { label: publishingId === (a.assessmentId ?? a.id) ? "Publishing…" : "Publish", icon: Send, disabled: publishingId === (a.assessmentId ?? a.id), onClick: () => handlePublish(a) },
                             { label: "Delete", icon: Trash2, danger: true, onClick: () => setDeleteTarget(a) },
                           ]}
@@ -532,6 +540,8 @@ export default function AssessmentsPage() {
           await refresh();
         }}
       />
+      <ExamMonitorPanel assessment={monitoring} onClose={() => setMonitoring(null)} />
+      <ExamSecurityReport open={showSecurityReport} onClose={() => setShowSecurityReport(false)} />
       <AssessmentResults
         assessment={results}
         onClose={() => setResults(null)}
@@ -550,6 +560,7 @@ export default function AssessmentsPage() {
         title="Delete assessment"
         description={deleteTarget ? `This will permanently delete "${deleteTarget.name}". This cannot be undone.` : ""}
         size="sm"
+        compact
         footer={
           <div className="flex justify-end gap-2">
             <button
@@ -577,6 +588,7 @@ export default function AssessmentsPage() {
         title="Delete selected assessments"
         description={`This will permanently delete ${selected.size} assessment${selected.size === 1 ? "" : "s"}. This cannot be undone.`}
         size="sm"
+        compact
         footer={
           <div className="flex justify-end gap-2">
             <button type="button" disabled={deleting} onClick={() => setBulkDeleteOpen(false)} className="rounded-xl border px-4 py-2 text-xs font-bold text-slate-600 disabled:opacity-50">

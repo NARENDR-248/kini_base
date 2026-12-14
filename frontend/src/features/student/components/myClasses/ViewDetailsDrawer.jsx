@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion'
-import { X, CalendarDays, Clock3, Link2, Users, FileText, BookOpen, CheckCircle2, ShieldCheck, FileDown, Video } from 'lucide-react'
+import { X, MapPin, NotebookPen, CalendarDays, Clock3, Link2, FileText, BookOpen, CheckCircle2, ShieldCheck, FileDown, Video } from 'lucide-react'
 import { getStudentJoinState } from '@features/live-classes/utils/liveClassMappers'
 import StatusBadge from './StatusBadge'
 import AttendanceChip from './AttendanceChip'
@@ -120,7 +120,22 @@ export default function ViewDetailsDrawer({
                   </div>
                 </div>
 
-                <div className="rounded-2xl border border-slate-200/70 bg-white p-3 dark:border-slate-700/60 dark:bg-slate-900/60">
+                {(classItem.moduleName || classItem.homework || (classItem.classroom && classItem.deliveryMode !== 'Online')) && (
+                  <dl className="space-y-2.5 rounded-2xl border border-slate-200/70 bg-white p-3 text-sm dark:border-slate-700/60 dark:bg-slate-900/60">
+                    {[
+                      [BookOpen, 'Module', [classItem.moduleName, classItem.topicName].filter(Boolean).join(' · ')],
+                      [MapPin, 'Classroom', classItem.deliveryMode === 'Online' ? '' : classItem.classroom],
+                      [NotebookPen, 'Homework', classItem.homework],
+                    ].filter(([, , value]) => value).map(([Icon, name, value]) => (
+                      <div key={name}>
+                        <dt className="flex items-center gap-2 font-semibold text-slate-900 dark:text-white"><Icon className="h-4 w-4 text-[#0f55f7]" aria-hidden="true" />{name}</dt>
+                        <dd className="mt-1 whitespace-pre-line break-words text-slate-600 dark:text-slate-300">{value}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                )}
+
+                {classItem.deliveryMode !== 'Offline' && <div className="rounded-2xl border border-slate-200/70 bg-white p-3 dark:border-slate-700/60 dark:bg-slate-900/60">
                   <div className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
                     <Link2 className="h-4 w-4 text-[#7c3aed]" />
                     Meeting Platform
@@ -131,7 +146,7 @@ export default function ViewDetailsDrawer({
                       Students: {Number(classItem.studentsCount || 0)}
                     </span>
                   </div>
-                </div>
+                </div>}
 
                 <div className="rounded-2xl border border-slate-200/70 bg-white p-3 dark:border-slate-700/60 dark:bg-slate-900/60">
                   <div className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">

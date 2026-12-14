@@ -17,6 +17,7 @@ import {
   InputField, SelectField, SearchableCountrySelect, SectionHeader, SettingsErrorState,
   SettingsSkeleton,
 } from './settingsUi'
+import PortalBrandingSection from './PortalBrandingSection'
 
 const normalizePhone = (value) => String(value ?? '').replace(/\D/g, '').slice(0, 15)
 const isValidPhone = (value) => /^\d{7,15}$/.test(value)
@@ -387,13 +388,14 @@ export default function OrganizationTab({ onNotify, onDirtyChange, editable = tr
 
       {/* Branding */}
       <section>
-        <SectionHeader title="Branding" description="Your logo is reused in the navbar, invoices, email templates, reports and PDF exports." />
+        <SectionHeader title="Branding" description="Your logo and colours brand your Organization, Mentor and Student portals. The logo is also used on invoices, email templates, reports and PDF exports." />
         <LogoUploader
           logoUrl={form.logoUrl}
           onUploaded={handleLogoUploaded}
           onRemove={handleLogoRemoved}
           notify={notify}
         />
+        <PortalBrandingSection logoUrl={form.logoUrl && !form.logoUrl.startsWith('blob:') ? form.logoUrl : ''} editable={editable} notify={notify} />
       </section>
 
       {/* Address */}

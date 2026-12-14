@@ -1,4 +1,5 @@
-﻿
+﻿using TalentSphereAPI.Services.Security;
+
 
 using TalentSphereAPI.DTOs;
 using TalentSphereAPI.Helpers;
@@ -17,14 +18,27 @@ namespace TalentSphereAPI.Services
         private readonly ISmsService _smsService;
         private readonly IPasswordResetTokenService? _resetTokens;
 
+        private readonly IOrganizationAccessGuard? _organizationGuard;
+        private readonly IStudentSessionService? _studentSessions;
+        private readonly TalentSphereAPI.Data.ApplicationDbContext? _db;
+        private readonly TalentSphereAPI.Services.StaffAttendance.IStaffSessionService? _staffSessions;
+
         public AuthService(
             IAuthRepository authRepository,
             IJwtService jwtService,
             IEmailService emailService,
             ISmsService smsService,
-            IPasswordResetTokenService? resetTokens = null)
+            IPasswordResetTokenService? resetTokens = null,
+            IOrganizationAccessGuard? organizationGuard = null,
+            IStudentSessionService? studentSessions = null,
+            TalentSphereAPI.Data.ApplicationDbContext? db = null,
+            TalentSphereAPI.Services.StaffAttendance.IStaffSessionService? staffSessions = null)
         {
+            _db = db;
+            _staffSessions = staffSessions;
+            _studentSessions = studentSessions;
             _resetTokens = resetTokens;
+            _organizationGuard = organizationGuard;
             _authRepository = authRepository;
             _jwtService = jwtService;
             _emailService = emailService;
@@ -36,8 +50,28 @@ namespace TalentSphereAPI.Services
         }
 
 
+        /// <summary>
+        /// Roles anyone may pick on the public sign-up form: students and institutes (organization
+        /// onboarding). Every staff role (HR, Mentor and the legacy employee roles) and SuperAdmin is created
+        /// only through the institute's employee management, never chosen by the person registering.
+        /// </summary>
+        public static readonly IReadOnlySet<UserRole> SelfRegistrationRoles = new HashSet<UserRole>
+        {
+            UserRole.Student,
+            UserRole.Organization,
+        };
+
         public async Task<LoginResponseDto> RegisterAsync(RegisterDto dto)
         {
+            if (!SelfRegistrationRoles.Contains(dto.Role))
+            {
+                return new LoginResponseDto
+                {
+                    Success = false,
+                    Message = "This account type cannot be created through registration."
+                };
+            }
+
             // ===========================
             // Check Duplicate Email
             // ===========================
@@ -225,6 +259,8 @@ public async Task<LoginResponseDto> LoginAsync(LoginDto dto)
 
             if (!passwordValid)
             {
+                if (user.Role == UserRole.Student && _studentSessions != null)
+                    await _studentSessions.RecordFailedAsync(user, "WrongPassword");
                 return new LoginResponseDto
                 {
                     Success = false,
@@ -288,12 +324,49 @@ public async Task<LoginResponseDto> LoginAsync(LoginDto dto)
                 studentId = student.StudentId;
             }
 
+            // Members of a pending, suspended or rejected institute cannot sign in.
+            if (_organizationGuard != null)
+            {
+                try
+                {
+                    await _organizationGuard.EnsureActiveAsync(user.OrganizationId);
+                }
+                catch (OrganizationAccessException ex)
+                {
+                    return new LoginResponseDto { Success = false, Message = ex.Message };
+                }
+            }
+
+            // HRMS Phase 0: a resigned or deactivated HR/Mentor employee cannot sign in. Checked uncached so
+            // a status change applies to the very next sign-in attempt.
+            if (_db != null &&
+                TalentSphereAPI.Services.Staff.StaffAccessGuard.IsEmployeeRole(user.Role.ToString()) &&
+                await TalentSphereAPI.Services.Staff.StaffAccessGuard.IsBlockedAsync(_db, user.UserId))
+            {
+                return new LoginResponseDto { Success = false, Message = TalentSphereAPI.Services.Staff.StaffStatus.BlockedMessage };
+            }
+
             // ============================================================
             // 8. Generate JWT
             // ============================================================
 
-            var token =
-                _jwtService.GenerateToken(
+            // Phase 7I: a student gets ONE active session; this sign-in ends any other device's.
+            StudentSessionStart? session = null;
+            if (user.Role == UserRole.Student && _studentSessions != null)
+                session = await _studentSessions.StartAsync(user);
+
+            // HRMS Phase 1 (D8): every staff sign-in is recorded; with the institute's single-session switch on it
+            // ends the staff member's other sessions.
+            TalentSphereAPI.Services.StaffAttendance.StaffSessionStart? staffSession = null;
+            if (session == null && _staffSessions != null && user.OrganizationId != null &&
+                TalentSphereAPI.Services.Staff.StaffAccessGuard.IsEmployeeRole(user.Role.ToString()))
+                staffSession = await _staffSessions.StartAsync(user);
+
+            var token = session != null
+                ? _jwtService.GenerateStudentToken(user.UserId, user.Email ?? user.Phone ?? string.Empty, user.OrganizationId, studentId, session.SessionId)
+                : staffSession != null
+                ? _jwtService.GenerateStaffToken(user.UserId, user.Email ?? user.Phone ?? string.Empty, user.Role.ToString(), user.OrganizationId, staffSession.SessionId)
+                : _jwtService.GenerateToken(
                     user.UserId,
                     user.Email ?? user.Phone ?? string.Empty,
                     user.Role.ToString(),
@@ -316,7 +389,9 @@ public async Task<LoginResponseDto> LoginAsync(LoginDto dto)
                 UserId = user.UserId,
 
                 Name = $"{user.FirstName} {user.LastName}",
-                Email = user.Email ?? string.Empty
+                Email = user.Email ?? string.Empty,
+                DeviceId = session?.DeviceId ?? staffSession?.DeviceId,
+                PreviousSessionEnded = session?.PreviousSessionEnded ?? staffSession?.PreviousSessionEnded
             };
         }
 

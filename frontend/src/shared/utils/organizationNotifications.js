@@ -20,7 +20,7 @@ const eventCategories = {
   StudentEnrollmentApproved: "Courses", StudentEnrollmentRejected: "Courses", CourseCreated: "Courses", CourseUpdated: "Courses",
   StudentAssignedToBatch: "Batches", MentorAssignedToBatch: "Batches", BatchCreated: "Batches", BatchUpdated: "Batches",
   MentorCreated: "Employees", EmployeeCreated: "Employees", EmployeeProfileUpdated: "Employees", EmployeeDeactivated: "Employees", EmployeeDeleted: "Employees",
-  HRUserCreated: "HR", LeaveRequestCreated: "Leave", LeaveApproved: "Leave", LeaveRejected: "Leave", AttendanceCorrectionRequested: "Attendance",
+  HRUserCreated: "HR", LeaveRequestCreated: "Leave", LeaveApproved: "Leave", LeaveRejected: "Leave", AttendanceCorrectionRequested: "Attendance", AttendanceCorrectionApproved: "Attendance", AttendanceCorrectionRejected: "Attendance",
 };
 const eventByKey = Object.fromEntries(Object.entries(eventCategories).map(([name, category]) => [key(name), category]));
 const categoryFor = value => aliases[key(label(value))] ?? eventByKey[key(label(value))];

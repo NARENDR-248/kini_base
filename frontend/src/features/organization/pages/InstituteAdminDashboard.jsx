@@ -4,6 +4,8 @@ import { notificationService } from '@shared/services/notificationService';
 import { notificationDestination } from '@shared/utils/notificationDestination';
 import { useCallback, useEffect, useRef, useState } from "react";
 import useScrollReveal from "@shared/hooks/useScrollReveal";
+import { WebsiteEnquiriesCard } from "../components/dashboard/WebsiteEnquiriesCard";
+import { CurriculumProgressCard } from "../components/dashboard/CurriculumProgressCard";
 
 // One orchestrated entrance: the hero, then the KPI row in a short stagger.
 // Panels further down appear without motion (AOS respects reduced motion).
@@ -41,6 +43,7 @@ import { batchService } from "@shared/services/batchService";
 import { liveClassService } from "@features/live-classes/services/liveClassService";
 import { normalizeLiveClassList } from "@features/live-classes/utils/liveClassMappers";
 import { courseService } from "@shared/services/courseService";
+import { getFinanceSummary } from "@shared/services/financeService";
 import {
   BatchPerformanceCard,
   CertificatesCard,
@@ -390,6 +393,11 @@ const buildEmployeeAttendanceSnapshot = (employeeRows, attendance = {}, trend = 
   };
 };
 
+const formatPaymentDate = (value) => {
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? String(value) : new Intl.DateTimeFormat("en-IN", { day: "2-digit", month: "short", year: "numeric" }).format(parsed);
+};
+
 export default function InstituteAdminDashboard() {
   const navigate = useNavigate();
   const { user } = useAuth();
@@ -429,7 +437,7 @@ export default function InstituteAdminDashboard() {
       return;
     }
     try {
-      const [dashboardResult, statsResult, studentsResult, employeesResult, mentorsResult, batchesResult, paymentsResult, attendanceReportResult, classesResult, todayClassesResult, coursesResult, notificationsResult] = await Promise.allSettled([
+      const [dashboardResult, statsResult, studentsResult, employeesResult, mentorsResult, batchesResult, paymentsResult, attendanceReportResult, classesResult, todayClassesResult, coursesResult, notificationsResult, financeResult] = await Promise.allSettled([
         dashboardApi.organizationDashboard({ organizationId: organizationScope }),
         dashboardApi.organizationStats({ organizationId: organizationScope }),
         studentsApi.list({ organizationId: organizationScope, pageNumber: 1, pageSize: 1000 }),
@@ -446,6 +454,9 @@ export default function InstituteAdminDashboard() {
         liveClassService.today({ organizationId: organizationScope, page: 1, pageSize: 1000 }),
         courseService.getCourses({ organizationId: organizationScope, page: 1, pageSize: 1000 }),
         notificationService.getOrganizationNotifications(organizationScope),
+        // Organization-scoped completed payments (verified UPI + paid invoices), newest first, from the
+        // token's organization. payments/history above is the signed-in user's own checkout history.
+        getFinanceSummary(),
       ]);
 
       const basePayload = dashboardResult.status === "fulfilled"
@@ -746,7 +757,16 @@ export default function InstituteAdminDashboard() {
         };
       }).filter((batch) => batch.remaining <= 1);
 
-      if (paymentsResult.status === "fulfilled") {
+      if (financeResult.status === "fulfilled") {
+        result.recentPayments = financeResult.value.recentPayments.map((payment) => ({
+          ...payment,
+          student: textValue(payment.studentName, "Student"),
+          amount: money(payment.amount),
+          date: payment.paidAt ? formatPaymentDate(payment.paidAt) : "—",
+          // Only completed payments are returned (verified UPI, paid invoices).
+          status: payment.status === "Partially paid" ? "Partially paid" : "Paid",
+        }));
+      } else if (paymentsResult.status === "fulfilled") {
         result.recentPayments = paymentRows.map((payment) => ({
           ...payment,
           student: textValue(payment.studentName ?? payment.userName ?? payment.payerName ?? payment.student?.name, "Student"),
@@ -1220,6 +1240,13 @@ export default function InstituteAdminDashboard() {
             : `/organization/students?risk=at-risk&student=${encodeURIComponent(student.name)}`)}
         />
       </div>
+
+      <CurriculumProgressCard
+        onOpenBatch={(batchId) => navigate(`/organization/batches/${batchId}/details`)}
+        onViewAll={() => navigate("/organization/batches")}
+      />
+
+      <WebsiteEnquiriesCard onViewAll={() => navigate("/organization/website/enquiries")} />
 
       <RecentPaymentsCard
         payments={dashboard.recentPayments}

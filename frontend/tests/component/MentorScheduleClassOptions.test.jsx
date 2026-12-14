@@ -14,6 +14,10 @@ vi.mock("../../src/features/live-classes/services/liveClassService", () => ({
 vi.mock("../../src/shared/services/courseService", () => ({
   courseService: { getSyllabus: vi.fn().mockResolvedValue({ modules: [{ moduleId: 501, moduleNumber: 1, moduleName: "Intro" }] }) },
 }));
+vi.mock("../../src/features/module-progress/services/moduleProgressApi", async (importOriginal) => ({
+  ...(await importOriginal()),
+  moduleProgressApi: { moduleOptions: vi.fn(async () => ({ modules: [{ moduleId: 501, sequenceNumber: 1, moduleName: "Intro", status: "Pending", topics: [] }], emptyReason: "" })) },
+}));
 vi.mock("../../src/shared/services/mentorService", () => ({
   getMentorDashboardBatches: vi.fn(),
   getMentorDashboardClasses: vi.fn().mockResolvedValue([]),
@@ -73,9 +77,9 @@ it("submits the platform label (as the Organization form does) and sends no stat
   const dialog = await openDialog();
   const set = (label, value) => fireEvent.change(within(dialog).getByLabelText(label), { target: { value } });
   set(/^Course/, "10");
-  // Wait for the course's module list, as a mentor would.
-  await waitFor(() => expect(within(dialog).getByRole("option", { name: /Module 1 — Intro/ })).toBeTruthy());
+  // Wait for the batch's module list, as a mentor would.
   set(/^Batch/, "20");
+  await waitFor(() => expect(within(dialog).getByRole("option", { name: /Module 1 — Intro/ })).toBeTruthy());
   set(/^Module/, "501");
   set(/Class Title/, "Hooks deep dive");
   set(/^Date/, "2026-10-07");

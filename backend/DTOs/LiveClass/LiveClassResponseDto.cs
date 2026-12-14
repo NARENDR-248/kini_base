@@ -41,6 +41,21 @@
 
         public int AttendanceCount { get; set; }
 
+        public int ModuleId { get; set; }
+
+        public int? TopicId { get; set; }
+
+        public string ClassType { get; set; } = "Regular";
+        /// <summary>Online | Offline | Hybrid.</summary>
+        public string DeliveryMode { get; set; } = "Online";
+        public string? Classroom { get; set; }
+        public string? ModuleName { get; set; }
+        public string? TopicName { get; set; }
+        /// <summary>Set by the mentor when ending the class.</summary>
+        public string? Homework { get; set; }
+
+        public bool HasCompletionReport { get; set; }
+
     }
 
 }

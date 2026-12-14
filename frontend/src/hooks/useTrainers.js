@@ -11,6 +11,8 @@ import { saveManagedMentor } from "@shared/services/managedMentorService";
 import { normalizeEmploymentType } from "@shared/utils/employeePresentation";
 import { liveClassService } from "@features/live-classes/services/liveClassService";
 import { normalizeLiveClassList } from "@features/live-classes/utils/liveClassMappers";
+import { hrModuleApi, hrList } from "@features/hr/services/hrApi";
+import { employeesOnLeaveToday } from "@features/hr/utils/activeLeave";
 
 const ASSIGNMENT_STORAGE_KEY = "organization-mentor-course-assignments";
 const storedAssignments = () => {
@@ -243,14 +245,17 @@ export default function useTrainers() {
     setLoading(true);
     setError("");
     if (isDemo) { setTrainers(DEMO_TRAINERS.map(normalize)); setLoading(false); return; }
-    const [catalogueResult, employeeResult, batchResult, studentResult, courseResult, classResult] = await Promise.allSettled([
+    const [catalogueResult, employeeResult, batchResult, studentResult, courseResult, classResult, leaveResult] = await Promise.allSettled([
       tutorService.list({ pageNumber: 1, pageSize: 1000 }),
       employeeService.getEmployees({ pageNumber: 1, pageSize: 1000 }),
       batchService.getOrganizationBatches({ pageNumber: 1, pageSize: 1000 }),
       studentsApi.list(),
       tutorService.courses(),
       liveClassService.today({ page: 1, pageSize: 1000 }),
+      // Same source and rule as Employee Management's On Leave card.
+      hrModuleApi("leave").list({ Page: 1, Limit: 1000 }),
     ]);
+    const onLeaveIds = leaveResult.status === "fulfilled" ? employeesOnLeaveToday(hrList(leaveResult.value)) : new Set();
     const catalogueRows = catalogueResult.status === "fulfilled" ? rowsFrom(catalogueResult.value) : [];
     const employeeRows = employeeResult.status === "fulfilled" ? rowsFrom(employeeResult.value) : [];
     const batchRows = batchResult.status === "fulfilled" ? rowsFrom(batchResult.value) : [];
@@ -320,8 +325,12 @@ export default function useTrainers() {
         : mentorBatchRows.length ? rosterSummary.students
         : studentResult.status === 'fulfilled' ? countUniqueStudents(matchedStudents) : null;
       const { todayClass, classState } = deriveTodayClass(trainer, classRows);
+      // An active mentor with approved leave covering today is shown as On Leave. `active` keeps the
+      // account status, which is what Activate / Deactivate changes.
+      const onLeave = trainer.active && trainer.employeeRecordId != null && onLeaveIds.has(Number(trainer.employeeRecordId));
       return {
         ...trainer,
+        ...(onLeave ? { status: "On Leave" } : {}),
         courses: [...new Set([...(trainer.courses || []), ...matchedCourseNames])],
         batches: batchesError ? null : mentorBatchRows.length,
         batchesError,
@@ -353,7 +362,7 @@ export default function useTrainers() {
     return result;
   }, [isDemo, load, trainers]);
   const changeTrainerStatus = useCallback(async (trainer, requestedStatus) => {
-    const nextStatus = requestedStatus ?? (trainer.status === "Active" ? "Inactive" : "Active");
+    const nextStatus = requestedStatus ?? (trainer.active ? "Inactive" : "Active");
     if (!["Active", "Inactive"].includes(nextStatus)) return { ok: false, reason: "Select Active or Inactive." };
     try {
       if (!isDemo) {

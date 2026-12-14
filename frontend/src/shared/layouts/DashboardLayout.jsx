@@ -22,6 +22,11 @@ import { AvatarPhoto } from "@/components/common/ProfileImage";
 import useOrganizationLogo from "@shared/hooks/useOrganizationLogo";
 import "@styles/chat-viewport.css";
 import Sidebar from "@features/dashboard/components/Sidebar";
+import { RouteAccessGuard } from "@shared/components/access/AccessGuards";
+import PlatformNotices from "@shared/components/PlatformNotices";
+import { myNotificationsApi } from "@shared/services/operationsApi";
+import { staffNotificationsApi } from "@shared/services/attendanceCorrectionsApi";
+import SuperAdminSampleBanner from "@features/super-admin/components/SuperAdminSampleBanner";
 import "./header-search.css";
 import { isHrModuleUser } from "@features/hr/constants/hrPermissions";
 import useHrPermissions from "@features/hr/hooks/useHrPermissions";
@@ -32,6 +37,9 @@ import { normalizeNotificationTimestamp } from "@shared/services/localScheduleSt
 import { classScheduleNotification } from "@shared/utils/classScheduleNotification";
 import { mentorNotificationRecipient, subscribeNotificationRefresh } from "@shared/utils/notificationRefresh";
 import { notificationLoadError } from "@shared/utils/notificationLoadError";
+import useStudentSessionHeartbeat from "@shared/hooks/useStudentSessionHeartbeat";
+import usePlatformTheme from "@shared/hooks/usePlatformTheme";
+import { OrganizationBrandingContext, useLoadOrganizationBranding } from "@shared/theme/organizationBranding";
 
 // ─── BREADCRUMB GENERATION ──────────────────────────────────────────────────
 
@@ -112,6 +120,7 @@ const BREADCRUMB_MAP = {
   "/mentor/dashboard": ["Mentor", "Dashboard"],
   "/mentor/courses": ["Mentor", "My Courses"],
   "/mentor/students": ["Mentor", "Students"],
+  "/mentor/interview-coach": ["Mentor", "Interview Coach"],
   "/mentor/batches": ["Mentor", "My Batches"],
   "/mentor/live-classes": ["Mentor", "Live Classes"],
   "/mentor/recorded-sessions": ["Mentor", "Recorded Sessions"],
@@ -145,6 +154,14 @@ const BREADCRUMB_MAP = {
   "/student/certificates": ["Student", "Certificates"],
   "/student/jobs": ["Student", "Job Portal"],
   "/student/ai-career-coach": ["Student", "AI Career Coach"],
+  "/student/career-intelligence": ["Student", "Career Intelligence"],
+  "/student/career-intelligence/profile": ["Student", "Career Intelligence", "Profile"],
+  "/student/career-intelligence/skills": ["Student", "Career Intelligence", "Skills"],
+  "/student/career-intelligence/preferences": ["Student", "Career Intelligence", "Preferences"],
+  "/student/career-intelligence/completion": ["Student", "Career Intelligence", "Completion"],
+  "/student/interview-coach": ["Student", "Interview Coach"],
+  "/student/interview-coach/new": ["Student", "Interview Coach", "New interview"],
+  "/student/interview-coach/history": ["Student", "Interview Coach", "History"],
   "/student/notifications": ["Student", "Notifications"],
   "/student/payments": ["Student", "Payments"],
   "/student/mentor-chat": ["Student", "Mentor Chat"],
@@ -286,7 +303,9 @@ function Header({
               localStorage.getItem("organizationId") ??
               localStorage.getItem("organization_id") ??
               localStorage.getItem("orgId"))
-            : null;
+            : role === "super-admin"
+              ? "me"
+              : null;
   const [notifications, setNotifications] = useState([]);
   const [notificationError, setNotificationError] = useState('');
   const [unreadCount, setUnreadCount] = useState(0);
@@ -409,10 +428,20 @@ function Header({
   }, [onShortcutsOpen]);
 
   const loadUnreadCount = useCallback(async () => {
-    // The backend does not expose an employee-scoped notification endpoint yet
-    // (only student, mentor and organization) — skip rather than guess one.
-    if (!recipientId || role === "employee") return;
+    if (!recipientId) return;
+    // HRMS Phase 2: staff (Employee and HR portals) read their own notifications; the server finds the
+    // staff record from the sign-in. Someone without a staff record simply has none.
+    if (role === "employee") {
+      try { setUnreadCount(await staffNotificationsApi.unreadCount()); } catch { setUnreadCount(0); }
+      return;
+    }
     try {
+      if (role === "super-admin") {
+        const { count } = await myNotificationsApi.unreadCount();
+        setNotificationError('');
+        setUnreadCount(count ?? 0);
+        return;
+      }
       const rows =
         role === "student"
           ? await notificationService.getStudentNotifications(recipientId)
@@ -426,17 +455,23 @@ function Header({
     }
   }, [recipientId, role]);
   const loadHeaderNotifications = useCallback(async () => {
-    if (!recipientId || role === "employee") return;
+    if (!recipientId) return;
     try {
       const rows =
-        role === "student"
+        role === "employee"
+          ? await staffNotificationsApi.list({ pageSize: 5 }).catch(() => [])
+          : role === "super-admin"
+          ? (await myNotificationsApi.list({ pageSize: 5 }))?.data
+          : role === "student"
           ? await notificationService.getStudentNotifications(recipientId)
           : role === "org-admin"
             ? await notificationService.getOrganizationNotifications(recipientId)
             : await notificationService.getMentorNotifications(recipientId, { onError: setNotificationError });
       if (role !== 'mentor') setNotificationError('');
       const allRows = Array.isArray(rows) ? rows : [];
-      setUnreadCount(allRows.filter((item) => !(item.isRead ?? item.read ?? false)).length);
+      // Super Admin and staff: the list is the latest 5; the unread total comes from the unread-count endpoint.
+      if (role === "employee") staffNotificationsApi.unreadCount().then(setUnreadCount, () => {});
+      else if (role !== "super-admin") setUnreadCount(allRows.filter((item) => !(item.isRead ?? item.read ?? false)).length);
       const serverItems = allRows.slice(0, 5).map((item) => {
         const schedule = role === "student" ? classScheduleNotification(item) : null;
         return {
@@ -466,7 +501,7 @@ function Header({
       if (notifOpen) loadHeaderNotifications();
       else loadUnreadCount();
     };
-    if (!recipientId || role === 'employee') return undefined;
+    if (!recipientId) return undefined;
     return subscribeNotificationRefresh(refresh);
   }, [loadHeaderNotifications, loadUnreadCount, notifOpen, recipientId, role]);
   useEffect(() => {
@@ -476,7 +511,8 @@ function Header({
   const markHeaderNotificationRead = async (notification) => {
     if (!notification.unread) return;
     try {
-      await notificationService.markRead(notification.id);
+      if (role === "super-admin") await myNotificationsApi.read(notification.id);
+      else await notificationService.markRead(notification.id);
       setNotifications((current) =>
         current.map((item) =>
           item.id === notification.id ? { ...item, unread: false } : item,
@@ -488,9 +524,13 @@ function Header({
     }
   };
   const markAllHeaderRead = async () => {
-    if (!recipientId || role === "employee") return;
+    if (!recipientId) return;
     try {
-      if (role === "student")
+      if (role === "super-admin")
+        await myNotificationsApi.readAll();
+      else if (role === "employee")
+        await staffNotificationsApi.markAllRead();
+      else if (role === "student")
         await notificationService.markAllStudentRead(recipientId);
       else if (role === "org-admin")
         await notificationService.markAllOrganizationRead(recipientId);
@@ -607,7 +647,7 @@ function Header({
               aria-expanded={notifOpen}
             >
               <Bell className="h-5 w-5 text-[#133b5d] dark:text-slate-300" />
-              <span className={`absolute -right-1 -top-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[10px] font-extrabold leading-none text-white shadow-[0_2px_7px_rgba(15,23,42,.22)] ring-2 ring-white dark:ring-slate-900 ${notificationBadgeClass(unreadCount)}`} aria-hidden="true">
+              <span className={`absolute -right-1 -top-1 inline-flex h-[1.9em] min-w-[1.9em] items-center justify-center rounded-full px-[0.5em] text-[10px] tabular-nums font-extrabold leading-none text-white shadow-[0_2px_7px_rgba(15,23,42,.22)] ring-2 ring-white dark:ring-slate-900 ${notificationBadgeClass(unreadCount)}`} aria-hidden="true">
                   {unreadCount > 99 ? "99+" : unreadCount}
               </span>
             </button>
@@ -683,7 +723,9 @@ function Header({
                       onClick={() => {
                         setNotifOpen(false);
                         navigate(
-                          role === "student"
+                          role === "super-admin"
+                            ? "/super-admin/notifications"
+                            : role === "student"
                             ? "/student/notifications"
                             : role === "mentor"
                               ? "/mentor/notifications"
@@ -806,6 +848,8 @@ function Header({
 export default function DashboardLayout() {
   const { isDark: darkMode, toggle: toggleDarkMode } = useThemeContext();
   const { user, role: authRole, updateUser } = useAuth();
+  // Phase 7I: a student's device learns within a minute when the account signs in elsewhere.
+  useStudentSessionHeartbeat(authRole === "student");
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const hrDrawerRef = useRef(null);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
@@ -837,6 +881,16 @@ export default function DashboardLayout() {
     : detectRole(location.pathname);
   const { isHrUser } = useHrPermissions();
   const isHrLayout = role === 'employee' && isHrUser;
+  // Settings → Branding colours, for the Super Admin layout only (null = default theme).
+  const platformTheme = usePlatformTheme({ enabled: role === "super-admin" });
+  // Institute portals carry the institute's own branding (Settings → Portal Branding); the server picks
+  // the organization from the token. Super Admin is the platform's area and never gets it.
+  const isTenantPortal = ["org-admin", "mentor", "student", "employee"].includes(role);
+  const organizationBranding = useLoadOrganizationBranding({
+    enabled: isTenantPortal,
+    organizationId: user?.organizationId ?? user?.organisationId ?? localStorage.getItem("organization_id") ?? null,
+  });
+  const organizationTheme = organizationBranding.themeStyle;
   const [hrRailPreference, setHrRailPreference] = useState(() => {
     try { return JSON.parse(localStorage.getItem('hr-sidebar-collapsed') || 'null'); } catch { return null; }
   });
@@ -957,13 +1011,23 @@ export default function DashboardLayout() {
             ? "Instructions"
             : "Assessment Details",
         ]
+      : breadcrumbPath.startsWith("/student/interview-coach/session/")
+      ? ["Student", "Interview Coach", breadcrumbPath.endsWith("/report") ? "Report" : "Interview"]
+      : location.pathname.startsWith("/mentor/interview-coach/students/")
+      ? ["Mentor", "Interview Coach", "Student"]
+      : location.pathname.startsWith("/mentor/interview-coach/sessions/")
+      ? ["Mentor", "Interview Coach", "Review"]
       : location.pathname.startsWith("/mentor/batches/")
         ? ["Mentor", "My Batches", "Workspace"]
         : location.pathname.startsWith("/mentor/webinars-meetings/")
           ? ["Mentor", "Webinars & Meetings", "Event Details"]
           : location.pathname.startsWith("/mentor/students/")
             ? ["Mentor", "Students", "Workspace"]
-            : ["Dashboard"]);
+            : breadcrumbPath.startsWith("/super-admin/")
+              // Super Admin pages not listed above: name the section from its URL
+              // ("/super-admin/audit-logs" → "Audit Logs") instead of "Dashboard".
+              ? [breadcrumbPath.split("/")[2].split("-").map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(" ")]
+              : ["Dashboard"]);
 
   // Course learning is intentionally distraction-free: it uses its own curriculum
   // sidebar and player header instead of the main application navigation.
@@ -975,18 +1039,22 @@ export default function DashboardLayout() {
   if (isStudentCoursePlayer) {
     return (
       <div className="h-dvh w-full overflow-y-auto overflow-x-hidden overscroll-contain bg-white">
-        <Outlet />
+        <RouteAccessGuard role={role}><Outlet /></RouteAccessGuard>
       </div>
     );
   }
 
   return (
+    <OrganizationBrandingContext.Provider value={organizationBranding}>
     <div
       data-chat-viewport={isChatViewport ? "true" : undefined}
       data-dashboard-role={role}
       data-hr-layout={isHrLayout ? "true" : undefined}
       data-sidebar-design={isHrLayout || role === "mentor" ? "mentor" : undefined}
       data-sidebar-collapsed={collapsed ? "true" : "false"}
+      data-platform-theme={platformTheme ? "on" : undefined}
+      data-org-theme={organizationTheme ? "on" : undefined}
+      style={platformTheme ?? organizationTheme ?? undefined}
       className="dashboard-density flex h-dvh w-full min-w-0 overflow-hidden bg-transparent text-[#17324A] transition-colors duration-300 dark:bg-[#0F172A] dark:text-white"
     >
       {/* Desktop Sidebar — fixed, no scroll */}
@@ -1103,7 +1171,11 @@ export default function DashboardLayout() {
                     : "px-4 pt-3 pb-16 sm:px-5 lg:px-6 lg:pt-4"
             }`}
           >
-            <Outlet />
+            {role === "super-admin" && <SuperAdminSampleBanner pathname={location.pathname} />}
+            {/* Phase 6: maintenance notice and unread platform announcements (audience decided by the server). */}
+            <PlatformNotices />
+            {/* Phase 5: feature (organization) and permission (Super Admin) checks for every page, incl. direct URLs. */}
+            <RouteAccessGuard role={role}><Outlet /></RouteAccessGuard>
           </div>
         </motion.main>
       </div>
@@ -1172,5 +1244,6 @@ export default function DashboardLayout() {
         )}
       </AnimatePresence>
     </div>
+    </OrganizationBrandingContext.Provider>
   );
 }

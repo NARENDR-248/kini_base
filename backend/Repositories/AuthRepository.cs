@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 
 using TalentSphereAPI.Data;
 
@@ -192,9 +192,9 @@ namespace TalentSphereAPI.Repositories
             string newPassword)
         {
             var user = await _context.Users
-                .FirstOrDefaultAsync(x => x.UserId == userId);
+                .FirstOrDefaultAsync(x => x.UserId == userId && !x.IsDeleted);
 
-            if (user == null)
+            if (user == null || string.IsNullOrEmpty(user.PasswordHash))
                 return false;
 
             if (!BCrypt.Net.BCrypt.Verify(oldPassword, user.PasswordHash))
@@ -202,9 +202,8 @@ namespace TalentSphereAPI.Repositories
 
             user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(newPassword);
 
-            await _context.SaveChangesAsync();
-
-            return true;
+            // Report success only when the new hash was actually written.
+            return await _context.SaveChangesAsync() > 0;
         }
 
         public async Task<User?> GetUserByIdAsync(int userId)

@@ -24,3 +24,19 @@ node_modules/
 **/obj/
 dist/
 .claude/settings.local.json
+!database/superadmin_phase1_migration.sql
+!database/superadmin_phase2_migration.sql
+!database/superadmin_phase3_migration.sql
+!database/superadmin_phase3_rollback.sql
+!database/superadmin_phase4_migration.sql
+!database/superadmin_phase4_rollback.sql
+!database/superadmin_phase5_migration.sql
+!database/superadmin_phase5_rollback.sql
+
+# Generated credentials for the isolated local test database (never commit)
+database/test-fixtures/*.local.json
+!database/superadmin_phase6_migration.sql
+!database/superadmin_phase6_rollback.sql
+
+# Large local archives (exceed GitHub 100 MB limit)
+/*.zip

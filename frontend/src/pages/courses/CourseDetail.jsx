@@ -33,7 +33,7 @@ import { tutorService } from "@/shared/services/tutorService";
 import { assessmentService } from "@/services/assessmentService";
 import { studentsApi } from "@/api/students";
 import CourseTechIcon from "@/shared/components/course/CourseTechIcon";
-import { ORG_BANNERS } from "@features/organization/constants/orgBanners";
+import CourseBanner from "./CourseBanner";
 import SyllabusBuilder from "./SyllabusBuilder";
 import CoursePdfAttachment from "./CoursePdfAttachment";
 
@@ -205,18 +205,6 @@ const fallbackTopicsFor = (course = {}) => {
   if (name.includes("ai") || name.includes("machine")) return ["Python foundations", "Data preparation", "Machine learning", "Model evaluation", "Practical AI projects"];
   return ["Core concepts", "Practical projects", "Tools and workflows", "Real-world applications", "Career-ready skills"];
 };
-
-// Hero artwork from public/assets/Org (see constants/orgBanners.js).
-function OrgHeroImage({ className = "" }) {
-  const sources = [ORG_BANNERS.courseDetails.src, ORG_BANNERS.courseDetails.fallbackSrc];
-  const [index, setIndex] = useState(0);
-  if (!sources[index]) return null;
-  return (
-    <div aria-hidden="true" className={className}>
-      <img src={sources[index]} alt="" draggable={false} decoding="async" onError={() => setIndex((value) => value + 1)} />
-    </div>
-  );
-}
 
 // Pastel stat tile shown in the hero (Batches / Students / ...).
 function StatTile({ icon: Icon, label, value, suffix, tone }) {
@@ -620,7 +608,7 @@ export default function CourseDetail() {
               />
             </div>
           </div>
-          <OrgHeroImage className="ocd-hero__art" />
+          <CourseBanner className="ocd-hero__art" url={course.posterUrl} name={courseName} />
           <div className="ocd-hero__stats">
             <StatTile icon={Layers3} label="Batches" value={stats.batches} tone="blue" />
             <StatTile icon={Users} label="Students" value={stats.students} tone="green" />

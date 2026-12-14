@@ -58,6 +58,8 @@ let importSyllabusPdf;
 
 beforeEach(() => {
   vi.clearAllMocks();
+  // Syllabus versions list (GET .../syllabus/versions): none yet.
+  apiGet.mockResolvedValue({ data: { success: true, data: [] } });
   getSyllabus = vi.spyOn(courseService, "getSyllabus").mockResolvedValue({ courseId: 3, courseName: "Java Full Stack", description: "", modules: [] });
   createSyllabus = vi.spyOn(courseService, "createSyllabus").mockResolvedValue({});
   importSyllabusPdf = vi.spyOn(courseService, "importSyllabusPdf");
@@ -142,6 +144,7 @@ describe("Course Details → Syllabus", () => {
     expect(screen.getByText("Topic 1: OOP")).toBeTruthy();
     expect(screen.getByText("1. Classes")).toBeTruthy();
     expect(getSyllabus).toHaveBeenCalledWith(COURSE_ID);
+    expect(await screen.findByText("No versions yet. Saving the syllabus creates the first one.")).toBeTruthy();
   });
 
   it("shows the current malformed import honestly: real counts, warning, Apply disabled, nothing saved", async () => {
@@ -198,10 +201,14 @@ describe("Course Details → Syllabus", () => {
       description: "Node.js course syllabus",
       modules: [{
         moduleNumber: 1,
+        // An imported module is new, so it has no moduleId and no duration yet.
+        estimatedDurationMinutes: null,
         moduleName: "Node.js Fundamentals",
         description: "Introduction to Node.js",
         topics: [{
           topicNumber: 1,
+          // Topics are mandatory unless the editor marks them optional.
+          isMandatory: true,
           topicName: "Introduction to Node.js",
           description: "",
           lessons: [

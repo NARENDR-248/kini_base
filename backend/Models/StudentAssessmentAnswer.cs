@@ -19,6 +19,9 @@ namespace TalentSphereAPI.Models
 
         public decimal MarksAwarded { get; set; }
 
+        /// <summary>Phase 7J: when the answer was last saved (server time). Only answers saved before the deadline count.</summary>
+        public DateTime? SavedAt { get; set; }
+
         public StudentAssessment StudentAssessment { get; set; } = null!;
 
         public AssessmentQuestion Question { get; set; } = null!;

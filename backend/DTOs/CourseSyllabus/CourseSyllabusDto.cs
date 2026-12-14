@@ -24,6 +24,8 @@ namespace TalentSphereAPI.DTOs.CourseSyllabus
         public int ModuleNumber { get; set; }
 
         public string ModuleName { get; set; } = string.Empty;
+        public int? EstimatedDurationMinutes { get; set; }
+        public int? PlannedClassCount { get; set; }
 
         public string Description { get; set; } = string.Empty;
 
@@ -40,6 +42,7 @@ namespace TalentSphereAPI.DTOs.CourseSyllabus
         public int TopicNumber { get; set; }
 
         public string TopicName { get; set; } = string.Empty;
+        public bool IsMandatory { get; set; } = true;
 
         public string Description { get; set; } = string.Empty;
 
@@ -67,6 +70,9 @@ namespace TalentSphereAPI.DTOs.CourseSyllabus
 
             // null = Unknown; false = Incomplete; true = Completed
             public bool? IsCompleted { get; set; }
+
+            // Pending | InProgress | Completed
+            public string Status { get; set; } = "Pending";
         }
 
     }

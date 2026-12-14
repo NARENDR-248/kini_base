@@ -297,7 +297,8 @@ export const authService = {
     return assertApiSuccess(extractData(response), "Unable to change password.");
   },
   logout: async () => {
-    const response = await apiClient.post(API_ENDPOINTS.auth.logout);
+    // An already-ended student session answers 401; signing out must not bounce through the 401 redirect.
+    const response = await apiClient.post(API_ENDPOINTS.auth.logout, null, { skipAuthRedirect: true });
     return extractData(response);
   },
   getUsers: async (params = {}) => {

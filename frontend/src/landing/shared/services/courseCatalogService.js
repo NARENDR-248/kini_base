@@ -1,8 +1,9 @@
 import apiClient from "./apiClient";
 
-// GET /api/v1/courses/public is anonymous: published courses from every
-// organization. This client never attaches a bearer token, so the catalogue
-// looks the same whether or not someone is signed in.
+// GET /api/v1/courses/public is anonymous: published courses of the institute
+// this site belongs to (the server decides which: PublicSite:OrganizationId),
+// never other institutes'. This client never attaches a bearer token, so the
+// catalogue looks the same whether or not someone is signed in.
 // Answers { data: [...], totalRecords, pageNumber, pageSize, totalPages }.
 export async function getPublicCourses({ search, page = 1, pageSize = 10, signal } = {}) {
   const { data } = await apiClient.get("/api/v1/courses/public", {

@@ -106,6 +106,8 @@ const CartPage = lazy(() => import("@features/cart/pages/CartPage"));
 const EnrollmentPage = lazy(
   () => import("@features/enrollment/pages/EnrollmentPage"),
 );
+const ActivateInstitute = lazy(() => import("@features/auth/pages/ActivateInstitute"));
+const RegisterInstitute = lazy(() => import("@features/auth/pages/RegisterInstitute"));
 const ActivateAccount = lazy(
   () => import("@features/auth/pages/ActivateAccount"),
 );
@@ -157,6 +159,12 @@ const MentorAssessments = lazy(
 );
 const MentorCalendar = lazy(
   () => import("@features/mentor/pages/MentorCalendar"),
+);
+const CoursePlanningPage = lazy(
+  () => import("@features/course-planning/pages/CoursePlanningPage"),
+);
+const InstituteTeachingPage = lazy(
+  () => import("@features/course-planning/pages/InstituteTeachingPage"),
 );
 const MentorAttendance = lazy(
   () => import("@features/mentor/pages/MentorAttendance"),
@@ -268,6 +276,14 @@ const SuperAdminReports = lazy(
 const SuperAdminSettings = lazy(
   () => import("@features/super-admin/pages/SuperAdminSettings"),
 );
+// Super Admin Phase 6: platform operations
+const SuperAdminSupport = lazy(() => import("@features/super-admin/pages/SuperAdminSupport"));
+const SuperAdminLeads = lazy(() => import("@features/super-admin/pages/SuperAdminLeads"));
+const SuperAdminSupportTicket = lazy(() => import("@features/super-admin/pages/SuperAdminSupportTicket"));
+const SuperAdminAnnouncements = lazy(() => import("@features/super-admin/pages/SuperAdminAnnouncements"));
+const SuperAdminNotifications = lazy(() => import("@features/super-admin/pages/SuperAdminNotifications"));
+const OrganizationSupport = lazy(() => import("@features/organization/pages/OrganizationSupport"));
+const OrganizationSupportTicket = lazy(() => import("@features/organization/pages/OrganizationSupportTicket"));
 const SuperAdminGovernance = lazy(
   () => import("@features/super-admin/pages/SuperAdminGovernance"),
 );
@@ -289,6 +305,26 @@ const OrgPayroll = lazy(() => import("@features/organization/pages/PayrollApiRea
 const OrgAttendance = lazy(() => import("@features/organization/pages/OrganizationAttendance"));
 const OrgRevenue = lazy(() => import("@features/organization/pages/RevenueApiReady"));
 const OrgInvoices = lazy(() => import("@features/organization/pages/InvoiceManagement"));
+const OrgSubscription = lazy(() => import("@features/organization/pages/OrganizationSubscription"));
+const SuperAdminPlatformPayments = lazy(() => import("@features/super-admin/pages/SuperAdminPlatformPayments"));
+const SuperAdminInvoices = lazy(() => import("@features/super-admin/pages/SuperAdminInvoices"));
+const SuperAdminFeatures = lazy(() => import("@features/super-admin/pages/SuperAdminFeatures"));
+const SuperAdminRoles = lazy(() => import("@features/super-admin/pages/SuperAdminRoles"));
+const SuperAdminPermissions = lazy(() => import("@features/super-admin/pages/SuperAdminPermissions"));
+const SuperAdminPlatformUsers = lazy(() => import("@features/super-admin/pages/SuperAdminPlatformUsers"));
+const SubscriptionPlans = lazy(() => import("@features/subscription/pages/SubscriptionPlans"));
+const PlatformLanding = lazy(() => import("@features/platform/pages/PlatformLanding"));
+const WebsiteTemplatePreview = lazy(() => import("@features/institute-site/pages/WebsiteTemplatePreview"));
+const InstituteSitePage = lazy(() => import("@features/institute-site/pages/InstituteSitePage"));
+const OrganizationWebsite = lazy(() => import("@features/institute-site/pages/OrganizationWebsite"));
+const OrganizationWebsitePreview = lazy(() => import("@features/institute-site/pages/OrganizationWebsitePreview"));
+const WebsiteBrandingTheme = lazy(() => import("@features/institute-site/pages/WebsiteBrandingTheme"));
+const OrganizationWebsiteEnquiries = lazy(() => import("@features/institute-site/pages/OrganizationWebsiteEnquiries"));
+const OrganizationAiAssistant = lazy(() => import("@features/public-assistant/pages/OrganizationAiAssistant"));
+const MyWebsiteEnquiries = lazy(() => import("@features/institute-site/pages/MyWebsiteEnquiries"));
+const OrganizationStudentSecurity = lazy(() => import("@features/organization/pages/OrganizationStudentSecurity"));
+const SubscriptionCheckout = lazy(() => import("@features/subscription/pages/SubscriptionCheckout"));
+const SubscriptionStatus = lazy(() => import("@features/subscription/pages/SubscriptionStatus"));
 const OrgInvoiceDetails = lazy(() => import("@features/organization/pages/InvoiceDetails"));
 const OrgAssessments = lazy(
   () => import("@/pages/assessments/AssessmentsPage"),
@@ -491,8 +527,8 @@ const HREmployeeLeaveDetails = lazy(() => import("@features/hr/pages/EmployeeLea
 const HREmployeeAttendanceDetails = lazy(() => import("@features/hr/pages/EmployeeAttendanceDetails"));
 const HREmployeeDetails = lazy(() => import('@features/hr/pages/EmployeeDetails'));
 const HRStudentDetails = lazy(() => import("@features/hr/pages/StudentDetails"));
-const HRShifts = lazy(() => import("@features/hr/pages/ShiftManagement"));
-const HRHolidays = lazy(() => import("@features/hr/pages/HolidayManagement"));
+// HRMS Phase 1: the HR shift and holiday routes now open the real Staff Attendance Setup (the old pages showed sample data).
+const AttendanceSetupPage = lazy(() => import("@features/attendance-setup/pages/AttendanceSetupPage"));
 const HRPayroll = lazy(() => import("@features/hr/pages/PayrollManagement"));
 const HRPayslips = lazy(() => import("@features/hr/pages/PayslipManagement"));
 const HRRecruitment = lazy(
@@ -600,6 +636,22 @@ const StudentMentorChat = lazy(
 const StudentProfile = lazy(
   () => import("@features/student/pages/StudentProfile"),
 );
+// AI Career Intelligence (Phase 1)
+const CareerLayout = lazy(() => import("@features/career-intelligence/components/CareerLayout"));
+const CareerIntelligenceHome = lazy(() => import("@features/career-intelligence/pages/CareerIntelligenceHome"));
+const CareerProfileForm = lazy(() => import("@features/career-intelligence/pages/CareerProfileForm"));
+const CareerSkills = lazy(() => import("@features/career-intelligence/pages/CareerSkills"));
+const CareerPreferences = lazy(() => import("@features/career-intelligence/pages/CareerPreferences"));
+const CareerCompletion = lazy(() => import("@features/career-intelligence/pages/CareerCompletion"));
+const InterviewLayout = lazy(() => import("@features/ai-interview-coach/components/InterviewLayout"));
+const InterviewDashboard = lazy(() => import("@features/ai-interview-coach/pages/InterviewDashboard"));
+const InterviewSetup = lazy(() => import("@features/ai-interview-coach/pages/InterviewSetup"));
+const ActiveInterview = lazy(() => import("@features/ai-interview-coach/pages/ActiveInterview"));
+const InterviewReport = lazy(() => import("@features/ai-interview-coach/pages/InterviewReport"));
+const InterviewHistory = lazy(() => import("@features/ai-interview-coach/pages/InterviewHistory"));
+const MentorInterviewStudents = lazy(() => import("@features/ai-interview-coach/mentor/MentorInterviewStudents"));
+const MentorInterviewStudent = lazy(() => import("@features/ai-interview-coach/mentor/MentorInterviewStudent"));
+const MentorInterviewReview = lazy(() => import("@features/ai-interview-coach/mentor/MentorInterviewReview"));
 const StudentSettings = lazy(
   () => import("@features/student/pages/StudentSettings"),
 );
@@ -722,6 +774,16 @@ const AppRoutes = () => {
             </SuspenseWrapper>
           }
         />
+
+        {/* Kini EduHub SaaS landing for institutes (Phase 6A); "/" stays KINI's own site */}
+        <Route path={ROUTES.PLATFORM} element={<SuspenseWrapper><PlatformLanding /></SuspenseWrapper>} />
+        <Route path={ROUTES.WEBSITE_TEMPLATE_PREVIEW} element={<SuspenseWrapper><WebsiteTemplatePreview /></SuspenseWrapper>} />
+        <Route path={ROUTES.INSTITUTE_SITE} element={<SuspenseWrapper><InstituteSitePage /></SuspenseWrapper>} />
+
+        {/* Institute subscription plans and guest checkout (Phase 4) */}
+        <Route path={ROUTES.SUBSCRIPTION.PLANS} element={<SuspenseWrapper><SubscriptionPlans /></SuspenseWrapper>} />
+        <Route path={ROUTES.SUBSCRIPTION.CHECKOUT} element={<SuspenseWrapper><SubscriptionCheckout /></SuspenseWrapper>} />
+        <Route path={ROUTES.SUBSCRIPTION.STATUS} element={<SuspenseWrapper><SubscriptionStatus /></SuspenseWrapper>} />
 
         {/* Courses & Learning */}
         <Route
@@ -1065,6 +1127,22 @@ const AppRoutes = () => {
               </SuspenseWrapper>
             }
           />
+          <Route
+            path={ROUTES.AUTH.REGISTER_INSTITUTE}
+            element={
+              <SuspenseWrapper>
+                <RegisterInstitute />
+              </SuspenseWrapper>
+            }
+          />
+          <Route
+            path={ROUTES.AUTH.ACTIVATE_INSTITUTE}
+            element={
+              <SuspenseWrapper>
+                <ActivateInstitute />
+              </SuspenseWrapper>
+            }
+          />
         </Route>
 
         <Route
@@ -1102,6 +1180,17 @@ const AppRoutes = () => {
               <SuspenseWrapper>
                 <StudentProfile />
               </SuspenseWrapper>
+            </ProtectedRoute>
+          }
+        />
+        {/* Phase 6C: the Institute Admin's draft website, full screen (same roles as the organization portal). */}
+        <Route
+          path={ROUTES.ORG_ADMIN.WEBSITE_PREVIEW}
+          element={
+            <ProtectedRoute allowedRoles={["org-admin", "organization", "organizationadmin", "Organization", "OrganizationAdmin", "OrgAdmin"]} requireOrganization>
+              <RoleBasedRoute allowedRoles={["org-admin"]}>
+                <SuspenseWrapper><OrganizationWebsitePreview /></SuspenseWrapper>
+              </RoleBasedRoute>
             </ProtectedRoute>
           }
         />
@@ -1153,6 +1242,19 @@ const AppRoutes = () => {
             }
           />
           <Route
+            path={ROUTES.SUPER_ADMIN.APPROVALS}
+            element={
+              <SuspenseWrapper>
+                <SuperAdminOrganizations
+                  key="approvals"
+                  initialStatus="PendingApproval"
+                  title="Organization Approvals"
+                  subtitle="New institutes waiting for review. Approve to activate them, or reject with a reason."
+                />
+              </SuspenseWrapper>
+            }
+          />
+          <Route
             path={ROUTES.SUPER_ADMIN.ORGANIZATION_DETAILS}
             element={
               <SuspenseWrapper>
@@ -1190,11 +1292,19 @@ const AppRoutes = () => {
           <Route path={ROUTES.SUPER_ADMIN.USERS} element={<SuspenseWrapper><SuperAdminUsers /></SuspenseWrapper>} />
           <Route path={ROUTES.SUPER_ADMIN.USER_DETAILS} element={<SuspenseWrapper><SuperAdminUserDetails /></SuspenseWrapper>} />
           <Route path={ROUTES.SUPER_ADMIN.AUDIT_LOGS} element={<SuspenseWrapper><SuperAdminAuditLogs /></SuspenseWrapper>} />
-          <Route path={ROUTES.SUPER_ADMIN.PRICE_PLANS} element={<SuspenseWrapper><SuperAdminPricePlans /></SuspenseWrapper>} />
+          <Route path={ROUTES.SUPER_ADMIN.PLANS} element={<SuspenseWrapper><SuperAdminPricePlans /></SuspenseWrapper>} />
+          <Route path={ROUTES.SUPER_ADMIN.PRICE_PLANS} element={<Navigate to={ROUTES.SUPER_ADMIN.PLANS} replace />} />
+          <Route path={ROUTES.SUPER_ADMIN.PAYMENTS} element={<SuspenseWrapper><SuperAdminPlatformPayments /></SuspenseWrapper>} />
+          <Route path={ROUTES.SUPER_ADMIN.INVOICES} element={<SuspenseWrapper><SuperAdminInvoices /></SuspenseWrapper>} />
+          <Route path={ROUTES.SUPER_ADMIN.FEATURES} element={<SuspenseWrapper><SuperAdminFeatures /></SuspenseWrapper>} />
+          <Route path={ROUTES.SUPER_ADMIN.ROLES} element={<SuspenseWrapper><SuperAdminRoles /></SuspenseWrapper>} />
+          <Route path={ROUTES.SUPER_ADMIN.PERMISSIONS} element={<SuspenseWrapper><SuperAdminPermissions /></SuspenseWrapper>} />
+          <Route path={ROUTES.SUPER_ADMIN.PLATFORM_USERS} element={<SuspenseWrapper><SuperAdminPlatformUsers /></SuspenseWrapper>} />
           <Route path={ROUTES.SUPER_ADMIN.PAYMENT_DETAILS} element={<SuspenseWrapper><PaymentDetails /></SuspenseWrapper>} />
           <Route path={ROUTES.SUPER_ADMIN.REVENUE} element={<SuspenseWrapper><SuperAdminRevenue /></SuspenseWrapper>} />
           <Route path={ROUTES.SUPER_ADMIN.REVENUE_TRANSACTION_DETAILS} element={<SuspenseWrapper><RevenueTransactionDetails /></SuspenseWrapper>} />
-          <Route path={ROUTES.SUPER_ADMIN.ROLES_PERMISSIONS} element={<SuspenseWrapper><SuperAdminGovernance /></SuspenseWrapper>} />
+          {/* The old static Roles & Permissions mock is replaced by real pages. */}
+          <Route path={ROUTES.SUPER_ADMIN.ROLES_PERMISSIONS} element={<Navigate to={ROUTES.SUPER_ADMIN.ROLES} replace />} />
           <Route
             path={ROUTES.SUPER_ADMIN.ANALYTICS}
             element={
@@ -1219,6 +1329,11 @@ const AppRoutes = () => {
               </SuspenseWrapper>
             }
           />
+          <Route path={ROUTES.SUPER_ADMIN.SUPPORT} element={<SuspenseWrapper><SuperAdminSupport /></SuspenseWrapper>} />
+          <Route path={ROUTES.SUPER_ADMIN.LEADS} element={<SuspenseWrapper><SuperAdminLeads /></SuspenseWrapper>} />
+          <Route path={ROUTES.SUPER_ADMIN.SUPPORT_DETAILS} element={<SuspenseWrapper><SuperAdminSupportTicket /></SuspenseWrapper>} />
+          <Route path={ROUTES.SUPER_ADMIN.ANNOUNCEMENTS} element={<SuspenseWrapper><SuperAdminAnnouncements /></SuspenseWrapper>} />
+          <Route path={ROUTES.SUPER_ADMIN.NOTIFICATIONS} element={<SuspenseWrapper><SuperAdminNotifications /></SuspenseWrapper>} />
           <Route
             path={ROUTES.SUPER_ADMIN.SETTINGS}
             element={
@@ -1453,6 +1568,7 @@ const AppRoutes = () => {
             }
           />
           <Route path={ROUTES.ORG_ADMIN.CLASSES} element={<SuspenseWrapper><OrgLiveClasses /></SuspenseWrapper>} />
+          <Route path={ROUTES.ORG_ADMIN.TEACHING} element={<SuspenseWrapper><InstituteTeachingPage /></SuspenseWrapper>} />
           <Route path={ROUTES.ORG_ADMIN.COURSE_MATERIALS} element={<SuspenseWrapper><CourseMaterials /></SuspenseWrapper>} />
           <Route path={ROUTES.ORG_ADMIN.PAYROLL} element={<SuspenseWrapper><OrgPayroll /></SuspenseWrapper>} />
           <Route
@@ -1548,6 +1664,7 @@ const AppRoutes = () => {
             }
           />
           <Route path={ROUTES.ORG_ADMIN.REVENUE} element={<SuspenseWrapper><OrgRevenue /></SuspenseWrapper>} />
+          <Route path={ROUTES.ORG_ADMIN.SUBSCRIPTION} element={<SuspenseWrapper><OrgSubscription /></SuspenseWrapper>} />
           <Route
             path={ROUTES.ORG_ADMIN.INVOICES}
             element={
@@ -1652,14 +1769,15 @@ const AppRoutes = () => {
               </SuspenseWrapper>
             }
           />
-          <Route
-            path={ROUTES.ORG_ADMIN.SUPPORT}
-            element={
-              <SuspenseWrapper>
-                <OrganizationOperationsCenter view="support" />
-              </SuspenseWrapper>
-            }
-          />
+          {/* Phase 6: real platform support tickets (replaces the local-only mock). */}
+          <Route path={ROUTES.ORG_ADMIN.SUPPORT} element={<SuspenseWrapper><OrganizationSupport /></SuspenseWrapper>} />
+          <Route path={ROUTES.ORG_ADMIN.WEBSITE} element={<SuspenseWrapper><OrganizationWebsite /></SuspenseWrapper>} />
+          <Route path={ROUTES.ORG_ADMIN.WEBSITE_THEME} element={<SuspenseWrapper><WebsiteBrandingTheme /></SuspenseWrapper>} />
+          <Route path={ROUTES.ORG_ADMIN.WEBSITE_ENQUIRIES} element={<SuspenseWrapper><OrganizationWebsiteEnquiries /></SuspenseWrapper>} />
+          <Route path={ROUTES.ORG_ADMIN.AI_ASSISTANT} element={<SuspenseWrapper><OrganizationAiAssistant /></SuspenseWrapper>} />
+          <Route path={ROUTES.ORG_ADMIN.STUDENT_SECURITY} element={<SuspenseWrapper><OrganizationStudentSecurity /></SuspenseWrapper>} />
+          <Route path={ROUTES.ORG_ADMIN.STAFF_ATTENDANCE_SETUP} element={<SuspenseWrapper><AttendanceSetupPage /></SuspenseWrapper>} />
+          <Route path={ROUTES.ORG_ADMIN.SUPPORT_DETAILS} element={<SuspenseWrapper><OrganizationSupportTicket /></SuspenseWrapper>} />
           <Route
             path={ROUTES.ORG_ADMIN.DAILY_REVIEW}
             element={
@@ -1901,6 +2019,16 @@ const AppRoutes = () => {
             }
           />
           <Route
+            path={ROUTES.EMPLOYEE.MY_ENQUIRIES}
+            element={
+              <PermissionGuard permission="website-enquiries">
+                <SuspenseWrapper>
+                  <MyWebsiteEnquiries />
+                </SuspenseWrapper>
+              </PermissionGuard>
+            }
+          />
+          <Route
             path={ROUTES.EMPLOYEE.RESOURCES}
             element={
               <SuspenseWrapper>
@@ -2130,6 +2258,7 @@ const AppRoutes = () => {
               <HrRouteGuard module="attendance"><SuspenseWrapper><HRAttendance /></SuspenseWrapper></HrRouteGuard>
             }
           />
+          <Route path={ROUTES.EMPLOYEE.HR_TEACHING} element={<HrRouteGuard module="attendance"><SuspenseWrapper><InstituteTeachingPage /></SuspenseWrapper></HrRouteGuard>} />
           <Route
             path={`${ROUTES.EMPLOYEE.HR_ATTENDANCE}/employee/:employeeId`}
             element={<HrRouteGuard module="attendance"><SuspenseWrapper><HREmployeeAttendanceDetails /></SuspenseWrapper></HrRouteGuard>}
@@ -2139,7 +2268,7 @@ const AppRoutes = () => {
             element={
               <HrRouteGuard module="shifts">
                 <SuspenseWrapper>
-                  <HRShifts />
+                  <AttendanceSetupPage defaultTab="shifts" />
                 </SuspenseWrapper>
               </HrRouteGuard>
             }
@@ -2147,9 +2276,9 @@ const AppRoutes = () => {
           <Route
             path={ROUTES.EMPLOYEE.HR_HOLIDAYS}
             element={
-              <HrRouteGuard module="holidays">
+              <HrRouteGuard module="shifts">
                 <SuspenseWrapper>
-                  <HRHolidays />
+                  <AttendanceSetupPage defaultTab="holidays" />
                 </SuspenseWrapper>
               </HrRouteGuard>
             }
@@ -2325,6 +2454,30 @@ const AppRoutes = () => {
             }
           />
           <Route
+            path={ROUTES.MENTOR.INTERVIEW_COACH}
+            element={
+              <PermissionGuard permission="students">
+                <SuspenseWrapper><MentorInterviewStudents /></SuspenseWrapper>
+              </PermissionGuard>
+            }
+          />
+          <Route
+            path={ROUTES.MENTOR.INTERVIEW_STUDENT}
+            element={
+              <PermissionGuard permission="students">
+                <SuspenseWrapper><MentorInterviewStudent /></SuspenseWrapper>
+              </PermissionGuard>
+            }
+          />
+          <Route
+            path={ROUTES.MENTOR.INTERVIEW_REVIEW}
+            element={
+              <PermissionGuard permission="students">
+                <SuspenseWrapper><MentorInterviewReview /></SuspenseWrapper>
+              </PermissionGuard>
+            }
+          />
+          <Route
             path={ROUTES.MENTOR.STUDENT_WORKSPACE}
             element={
               <PermissionGuard permission="students">
@@ -2403,6 +2556,14 @@ const AppRoutes = () => {
               // module it actually represents: live-classes.
               <PermissionGuard permission="live-classes">
                 <SuspenseWrapper><MentorCalendar /></SuspenseWrapper>
+              </PermissionGuard>
+            }
+          />
+          <Route
+            path={ROUTES.MENTOR.COURSE_PLANNING}
+            element={
+              <PermissionGuard permission="live-classes">
+                <SuspenseWrapper><CoursePlanningPage /></SuspenseWrapper>
               </PermissionGuard>
             }
           />
@@ -2694,6 +2855,34 @@ const AppRoutes = () => {
               </SuspenseWrapper>
             }
           />
+          <Route
+            path={ROUTES.STUDENT.CAREER_INTELLIGENCE}
+            element={
+              <SuspenseWrapper>
+                <CareerLayout />
+              </SuspenseWrapper>
+            }
+          >
+            <Route index element={<SuspenseWrapper><CareerIntelligenceHome /></SuspenseWrapper>} />
+            <Route path="profile" element={<SuspenseWrapper><CareerProfileForm /></SuspenseWrapper>} />
+            <Route path="skills" element={<SuspenseWrapper><CareerSkills /></SuspenseWrapper>} />
+            <Route path="preferences" element={<SuspenseWrapper><CareerPreferences /></SuspenseWrapper>} />
+            <Route path="completion" element={<SuspenseWrapper><CareerCompletion /></SuspenseWrapper>} />
+          </Route>
+          <Route
+            path={ROUTES.STUDENT.INTERVIEW_COACH}
+            element={
+              <SuspenseWrapper>
+                <InterviewLayout />
+              </SuspenseWrapper>
+            }
+          >
+            <Route index element={<SuspenseWrapper><InterviewDashboard /></SuspenseWrapper>} />
+            <Route path="new" element={<SuspenseWrapper><InterviewSetup /></SuspenseWrapper>} />
+            <Route path="history" element={<SuspenseWrapper><InterviewHistory /></SuspenseWrapper>} />
+            <Route path="session/:sessionId" element={<SuspenseWrapper><ActiveInterview /></SuspenseWrapper>} />
+            <Route path="session/:sessionId/report" element={<SuspenseWrapper><InterviewReport /></SuspenseWrapper>} />
+          </Route>
           <Route
             path={ROUTES.STUDENT.MENTOR_CHAT}
             element={

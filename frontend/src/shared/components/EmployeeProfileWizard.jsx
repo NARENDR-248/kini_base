@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, Download, FileText, Trash2, Upload, UserRound } from "lucide-react";
 import toast from "react-hot-toast";
 import { jsPDF } from "jspdf";
+import { indianMobileError } from "@shared/utils/indianMobile";
 
 const steps = ["Personal Info", "Bank Info", "Education", "Experience", "Documents", "Review"];
 const personalFields = [
@@ -66,15 +67,21 @@ const value = (record, key) => {
   return [record[key], record[key[0].toUpperCase() + key.slice(1)], matchingKey ? record[matchingKey] : undefined]
     .find((candidate) => candidate !== undefined && candidate !== null && candidate !== "") ?? "";
 };
+// Aadhaar, PAN, bank account, UAN and PF arrive masked ("********1234"). Left unchanged, the API keeps the
+// stored number, so a masked value is accepted as-is; anything typed in is validated normally.
+const isMaskedValue = (v) => String(v ?? "").includes("*");
+const checkable = (v) => Boolean(v) && !isMaskedValue(v);
+
 const personalValidation = (record) => {
   const errors = {};
   REQUIRED_PERSONAL_FIELDS.forEach((key) => {
     if (!String(value(record, key)).trim()) errors[key] = "This field is required.";
   });
-  if (record.phone && !/^\d{10}$/.test(String(record.phone))) errors.phone = "Enter exactly 10 digits.";
+  const mobileError = indianMobileError(record.phone);
+  if (mobileError) errors.phone = mobileError;
   if (record.email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(record.email))) errors.email = "Enter a valid email address.";
-  if (record.aadhaarNumber && !/^\d{12}$/.test(String(record.aadhaarNumber))) errors.aadhaarNumber = "Aadhaar must contain exactly 12 digits.";
-  if (record.panNumber && !/^[A-Z]{5}\d{4}[A-Z]$/.test(String(record.panNumber).toUpperCase())) errors.panNumber = "PAN format must be ABCDE1234F.";
+  if (checkable(record.aadhaarNumber) && !/^\d{12}$/.test(String(record.aadhaarNumber))) errors.aadhaarNumber = "Aadhaar must contain exactly 12 digits.";
+  if (checkable(record.panNumber) && !/^[A-Z]{5}\d{4}[A-Z]$/.test(String(record.panNumber).toUpperCase())) errors.panNumber = "PAN format must be ABCDE1234F.";
   if (record.pincode && !/^\d{6}$/.test(String(record.pincode))) errors.pincode = "Pincode must contain exactly 6 digits.";
   return errors;
 };
@@ -83,10 +90,10 @@ const bankValidation = (record) => {
   REQUIRED_BANK_FIELDS.forEach((key) => {
     if (!String(value(record, key)).trim()) errors[key] = "This field is required.";
   });
-  if (record.accountNumber && !/^\d{9,18}$/.test(String(record.accountNumber))) errors.accountNumber = "Account number must contain 9 to 18 digits.";
+  if (checkable(record.accountNumber) && !/^\d{9,18}$/.test(String(record.accountNumber))) errors.accountNumber = "Account number must contain 9 to 18 digits.";
   if (record.ifscCode && !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(String(record.ifscCode).toUpperCase())) errors.ifscCode = "IFSC format must be ABCD0123456.";
-  if (record.uanNumber && !/^\d{12}$/.test(String(record.uanNumber))) errors.uanNumber = "UAN must contain exactly 12 digits.";
-  if (record.pfAccountNumber && !/^[A-Z]{2}\/?[A-Z]{3}\/?\d{7}\/?\d{3}\/?\d{7}$/i.test(String(record.pfAccountNumber))) {
+  if (checkable(record.uanNumber) && !/^\d{12}$/.test(String(record.uanNumber))) errors.uanNumber = "UAN must contain exactly 12 digits.";
+  if (checkable(record.pfAccountNumber) && !/^[A-Z]{2}\/?[A-Z]{3}\/?\d{7}\/?\d{3}\/?\d{7}$/i.test(String(record.pfAccountNumber))) {
     errors.pfAccountNumber = "Enter a valid EPF/PF member ID.";
   }
   if (record.branchName && !/^[A-Za-z0-9 .&'()\-]{1,100}$/.test(String(record.branchName))) {

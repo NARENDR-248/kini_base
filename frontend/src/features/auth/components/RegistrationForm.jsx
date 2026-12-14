@@ -27,10 +27,10 @@ import authService from "@shared/services/authService";
 const OTP_LENGTH = 6;
 const RESEND_DELAY = 60;
 
+// HR and Mentor accounts are created by the institute (employee management), never by public sign-up;
+// the API refuses those roles too.
 const ROLE_OPTIONS = [
   { value: "Student", label: "Student" },
-  { value: "Employee", label: "Employee" },
-  { value: "Mentor", label: "Mentor" },
   { value: "Organization", label: "Organization" },
 ];
 
@@ -62,7 +62,7 @@ const registrationSchema = z
       .min(1, "Phone is required")
       .regex(/^\d{10}$/, "Phone must contain exactly 10 digits."),
     email: z.string().trim().toLowerCase().min(1, "Email is required").email("Enter a valid email address"),
-    role: z.enum(["Student", "Employee", "Mentor", "Organization"], {
+    role: z.enum(["Student", "Organization"], {
       errorMap: () => ({ message: "Role is required" }),
     }),
     password: z

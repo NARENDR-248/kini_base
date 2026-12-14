@@ -1,4 +1,5 @@
-﻿using Microsoft.EntityFrameworkCore;
+﻿using TalentSphereAPI.Services.Security;
+using Microsoft.EntityFrameworkCore;
 using System.Data;
 using System.Linq;
 using TalentSphereAPI.Data;
@@ -25,6 +26,7 @@ namespace TalentSphereAPI.Services
         private readonly ITenantContext _tenantContext;
         private readonly INotificationService _notificationService;
         private readonly IJwtService _jwtService;
+        private readonly IStudentSessionService? _studentSessions;
 
         private readonly IConfiguration _configuration;
 
@@ -37,8 +39,10 @@ namespace TalentSphereAPI.Services
             ITenantContext tenantContext,
             INotificationService notificationService,
 IJwtService jwtService,
-IConfiguration configuration)
+IConfiguration configuration,
+            IStudentSessionService? studentSessions = null)
         {
+            _studentSessions = studentSessions;
             _repository = repository;
 
             _authRepository = authRepository;
@@ -272,8 +276,11 @@ IConfiguration configuration)
             // StudentId = student.StudentId
             // ==================================================
 
-            var token =
-                _jwtService.GenerateToken(
+            // Phase 7I: one active session per student; this sign-in ends any other device's.
+            StudentSessionStart? session = _studentSessions != null ? await _studentSessions.StartAsync(user) : null;
+            var token = session != null
+                ? _jwtService.GenerateStudentToken(user.UserId, user.Email ?? student.Email, user.OrganizationId, student.StudentId, session.SessionId)
+                : _jwtService.GenerateToken(
                     user.UserId,
                     user.Email ?? student.Email,
                     "Student",
@@ -304,7 +311,10 @@ IConfiguration configuration)
                     $"{student.FirstName} {student.LastName}".Trim(),
 
                 Email =
-                    student.Email
+                    student.Email,
+
+                DeviceId = session?.DeviceId,
+                PreviousSessionEnded = session?.PreviousSessionEnded
             };
         }
         // ==================================================
@@ -368,7 +378,17 @@ IConfiguration configuration)
             if (student == null)
                 return null;
 
-            return MapToDto(student);
+            var dto = MapToDto(student);
+            // Enrolled date of the student's course (earliest enrollment row for it; same organization only).
+            dto.EnrolledAt = await _context.StudentEnrollments
+                .AsNoTracking()
+                .Where(e => e.StudentId == student.StudentId &&
+                            e.OrganizationId == student.OrganizationId &&
+                            e.CourseId == student.CourseId)
+                .OrderBy(e => e.EnrolledAt)
+                .Select(e => (DateTime?)e.EnrolledAt)
+                .FirstOrDefaultAsync();
+            return dto;
         }
 
         // ==================================================
@@ -1351,11 +1371,22 @@ IConfiguration configuration)
                 MentorId =
                     student.MentorId,
 
+                // The student's own mentor, else the mentor of the student's batch.
                 MentorName =
-                    student.Mentor == null
-                        ? string.Empty
-                        : $"{student.Mentor.FirstName} " +
-                          $"{student.Mentor.LastName}",
+                    student.Mentor != null
+                        ? $"{student.Mentor.FirstName} {student.Mentor.LastName}".Trim()
+                        : student.Batch?.Mentor != null
+                            ? $"{student.Batch.Mentor.FirstName} {student.Batch.Mentor.LastName}".Trim()
+                            : string.Empty,
+
+                BatchType =
+                    student.Batch?.BatchType.ToString(),
+
+                BatchStartDate =
+                    student.Batch?.StartDate,
+
+                BatchEndDate =
+                    student.Batch?.EndDate,
 
                 CourseDates =
                     student.CourseDates ??

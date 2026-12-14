@@ -1,13 +1,15 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using TalentSphereAPI.DTOs.Employee;
 using TalentSphereAPI.Services;
+using TalentSphereAPI.Services.Access;
 
 namespace TalentSphereAPI.Controllers
 {
     [ApiController]
     [Route("api/v1/superadmin/organizations/{organizationId:int}/employees")]
     [Authorize(Roles = "SuperAdmin")]
+    [PlatformPermission(PlatformPermissionCodes.OrganizationsView)]
     public class SuperAdminEmployeeController : ControllerBase
     {
         private readonly ISuperAdminEmployeeService _service;

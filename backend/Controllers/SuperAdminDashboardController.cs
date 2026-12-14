@@ -1,10 +1,14 @@
-﻿using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
 using TalentSphereAPI.Services.Interfaces;
+using TalentSphereAPI.Services.Access;
 
 namespace TalentSphereAPI.Controllers
 {
     [ApiController]
+    [Authorize(Roles = "SuperAdmin")]
     [Route("api/superadmin/dashboard")]
+    [PlatformPermission(PlatformPermissionCodes.OrganizationsView)]
     public class SuperAdminDashboardController
         : ControllerBase
     {

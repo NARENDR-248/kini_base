@@ -221,7 +221,8 @@ public async Task<LiveAttendanceDashboardDto>
                     .Include(a => a.Student)
                     .Include(a => a.Sessions)
                     .Where(a =>
-                        a.LiveClassId == liveClassId)
+                        a.LiveClassId == liveClassId &&
+                        !a.Student.IsDeleted)
                     .ToListAsync();
 
             return new LiveAttendanceDashboardDto

@@ -17,12 +17,49 @@ namespace TalentSphereAPI.Services
             _configuration = configuration;
         }
 
+        public const string SuperAdminRole = "SuperAdmin";
+
         public string GenerateToken(
             int userId,
             string email,
             string role,
             int? organizationId = null,
             int? studentId = null)
+        {
+            // Only GenerateSuperAdminToken (the SuperAdmins-table login) may issue
+            // this role; an ordinary account must never be able to obtain it.
+            if ((role ?? string.Empty).Trim().StartsWith(SuperAdminRole, StringComparison.OrdinalIgnoreCase))
+                throw new UnauthorizedAccessException("This account cannot sign in here.");
+
+            return CreateToken(userId, email, role, organizationId, studentId);
+        }
+
+        /// <summary>Claim carrying a student's session id (Phase 7I); checked on every student request.</summary>
+        public const string SessionClaim = "sid";
+
+        /// <summary>
+        /// A student's token: the same claims as <see cref="GenerateToken"/> plus the session id that
+        /// StudentSessionService made active. Only student sign-ins use this.
+        /// </summary>
+        public string GenerateStudentToken(int userId, string email, int? organizationId, int? studentId, string sessionId) =>
+            CreateToken(userId, email, "Student", organizationId, studentId, new[] { new Claim(SessionClaim, sessionId) });
+
+        /// <summary>HRMS Phase 1 (D8): a staff (HR, Mentor) token with the staff session id that StaffSessionService recorded.</summary>
+        public string GenerateStaffToken(int userId, string email, string role, int? organizationId, string sessionId)
+        {
+            if ((role ?? string.Empty).Trim().StartsWith(SuperAdminRole, StringComparison.OrdinalIgnoreCase))
+                throw new UnauthorizedAccessException("This account cannot sign in here.");
+            return CreateToken(userId, email, role!, organizationId, null, new[] { new Claim(SessionClaim, sessionId) });
+        }
+
+        private string CreateToken(
+            int userId,
+            string email,
+            string role,
+            int? organizationId,
+            int? studentId,
+            IEnumerable<Claim>? extraClaims = null,
+            TimeSpan? lifetime = null)
         {
             var key =
                 _configuration.GetValue<string>("Jwt:Key")
@@ -116,6 +153,9 @@ namespace TalentSphereAPI.Services
                         organizationId.Value.ToString()));
             }
 
+            if (extraClaims != null)
+                claims.AddRange(extraClaims);
+
             // ==========================================
             // SECURITY KEY
             // ==========================================
@@ -138,8 +178,9 @@ namespace TalentSphereAPI.Services
                     issuer: issuer,
                     audience: audience,
                     claims: claims,
-                    expires: DateTime.UtcNow.AddMinutes(
-                        duration),
+                    expires: lifetime.HasValue
+                        ? DateTime.UtcNow.Add(lifetime.Value)
+                        : DateTime.UtcNow.AddMinutes(duration),
                     signingCredentials: credentials);
 
             return new JwtSecurityTokenHandler()
@@ -150,15 +191,31 @@ namespace TalentSphereAPI.Services
         // SUPER ADMIN TOKEN
         // ==========================================
 
+        /// <param name="scope">SuperAdminPolicies.ScopeFull, or ScopeMfaSetup until an authenticator is set up.</param>
         public string GenerateSuperAdminToken(
-            SuperAdmin superAdmin)
+            SuperAdmin superAdmin,
+            string scope = SuperAdminPolicies.ScopeFull)
         {
-            return GenerateToken(
+            return CreateToken(
                 superAdmin.SuperAdminId,
                 superAdmin.Email,
-                "SuperAdmin",
+                SuperAdminRole,
                 null,
-                null);
+                null,
+                new[] { new Claim(SuperAdminPolicies.ScopeClaim, scope) });
+        }
+
+        /// <summary>5-minute token between the password and the authenticator code.</summary>
+        public string GenerateSuperAdminMfaChallengeToken(SuperAdmin superAdmin)
+        {
+            return CreateToken(
+                superAdmin.SuperAdminId,
+                superAdmin.Email,
+                SuperAdminPolicies.MfaChallengeRole,
+                null,
+                null,
+                null,
+                TimeSpan.FromMinutes(5));
         }
     }
 }

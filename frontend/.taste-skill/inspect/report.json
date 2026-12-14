@@ -1,0 +1,2637 @@
+{
+ "url": "http://localhost:5173/platform",
+ "at": "2026-11-27T08:49:19.805Z",
+ "allow": [],
+ "viewports": [
+  {
+   "width": 1440,
+   "height": 900,
+   "load": "load",
+   "screens": 12,
+   "filled": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "motion": {
+    "elements": 29,
+    "css": 7,
+    "transitions": 22,
+    "scripted": 0,
+    "videos": 0,
+    "playingVideos": 0
+   },
+   "metrics": {
+    "viewport": {
+     "w": 1440,
+     "h": 900
+    },
+    "page": {
+     "height": 11956,
+     "screens": 13.3,
+     "words": 1350,
+     "img": 2,
+     "video": 0,
+     "canvas": 0,
+     "svg": 2,
+     "sections": 8,
+     "horizontalOverflow": 0,
+     "overflowCulprits": [],
+     "uiFragments": 9,
+     "uiAbuse": false,
+     "realPictures": 2,
+     "videoCount": 0,
+     "uiPictures": 4,
+     "pictureSamples": [
+      "college-classroom.jpg",
+      "bangalore-street.jpg"
+     ],
+     "blendText": 0,
+     "sideScrollers": 0,
+     "brokenImages": [],
+     "emoji": [],
+     "videosNoPoster": 0
+    },
+    "hero": {
+     "text": "Run your institute.",
+     "words": 3,
+     "chars": 19,
+     "lines": 2,
+     "size": 135.4,
+     "vw": 9.4,
+     "font": "Sora",
+     "weight": 800,
+     "tracking": -0.045,
+     "leading": 0.86,
+     "upper": false,
+     "italic": false,
+     "mono": false,
+     "align": "left",
+     "position": "right",
+     "widthRatio": 0.63,
+     "top": 187,
+     "tag": "h1",
+     "kind": "heading"
+    },
+    "h1": {
+     "text": "Run your institute.",
+     "words": 3,
+     "lines": 2,
+     "size": 135.4,
+     "font": "Sora"
+    },
+    "headings": [
+     {
+      "text": "Run your institute.",
+      "words": 3,
+      "chars": 19,
+      "lines": 2,
+      "size": 135.4,
+      "vw": 9.4,
+      "font": "Sora",
+      "weight": 800,
+      "tracking": -0.045,
+      "leading": 0.86,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "right",
+      "widthRatio": 0.63,
+      "top": 187,
+      "tag": "h1",
+      "kind": "heading"
+     },
+     {
+      "text": "₹0",
+      "words": 1,
+      "chars": 2,
+      "lines": 1,
+      "size": 63.4,
+      "vw": 4.4,
+      "font": "Sora",
+      "weight": 800,
+      "tracking": -0.03,
+      "leading": 1,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "center",
+      "widthRatio": 0.15,
+      "top": 580,
+      "tag": "p",
+      "kind": "statement"
+     },
+     {
+      "text": "Your UPI, your fees.",
+      "words": 4,
+      "chars": 20,
+      "lines": 1,
+      "size": 72,
+      "vw": 5,
+      "font": "Sora",
+      "weight": 800,
+      "tracking": -0.035,
+      "leading": 1,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "center",
+      "widthRatio": 1,
+      "top": 2298,
+      "tag": "h2",
+      "kind": "heading"
+     },
+     {
+      "text": "Find your plan",
+      "words": 3,
+      "chars": 14,
+      "lines": 1,
+      "size": 63.4,
+      "vw": 4.4,
+      "font": "Sora",
+      "weight": 700,
+      "tracking": -0.03,
+      "leading": 1,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "right",
+      "widthRatio": 0.4,
+      "top": 2402,
+      "tag": "h2",
+      "kind": "heading"
+     },
+     {
+      "text": "₹4,999/month",
+      "words": 1,
+      "chars": 12,
+      "lines": 1,
+      "size": 63.4,
+      "vw": 4.4,
+      "font": "Sora",
+      "weight": 800,
+      "tracking": -0.03,
+      "leading": 1.1,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "left",
+      "widthRatio": 0.31,
+      "top": 2666,
+      "tag": "p",
+      "kind": "statement"
+     },
+     {
+      "text": "From sign-up to first class",
+      "words": 5,
+      "chars": 27,
+      "lines": 2,
+      "size": 63.4,
+      "vw": 4.4,
+      "font": "Sora",
+      "weight": 700,
+      "tracking": -0.03,
+      "leading": 1,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "center",
+      "widthRatio": 0.47,
+      "top": 4322,
+      "tag": "h2",
+      "kind": "heading"
+     },
+     {
+      "text": "Pricing",
+      "words": 1,
+      "chars": 7,
+      "lines": 1,
+      "size": 63.4,
+      "vw": 4.4,
+      "font": "Sora",
+      "weight": 700,
+      "tracking": -0.03,
+      "leading": 1,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "right",
+      "widthRatio": 0.65,
+      "top": 6611,
+      "tag": "h2",
+      "kind": "heading"
+     },
+     {
+      "text": "₹1,999",
+      "words": 1,
+      "chars": 6,
+      "lines": 1,
+      "size": 63.4,
+      "vw": 4.4,
+      "font": "Sora",
+      "weight": 800,
+      "tracking": -0.02,
+      "leading": 1.55,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "left",
+      "widthRatio": 0.24,
+      "top": 6790,
+      "tag": "td",
+      "kind": "heading"
+     },
+     {
+      "text": "₹4,999",
+      "words": 1,
+      "chars": 6,
+      "lines": 1,
+      "size": 63.4,
+      "vw": 4.4,
+      "font": "Sora",
+      "weight": 800,
+      "tracking": -0.02,
+      "leading": 1.55,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "right",
+      "widthRatio": 0.24,
+      "top": 6790,
+      "tag": "td",
+      "kind": "heading"
+     },
+     {
+      "text": "₹9,999",
+      "words": 1,
+      "chars": 6,
+      "lines": 1,
+      "size": 63.4,
+      "vw": 4.4,
+      "font": "Sora",
+      "weight": 800,
+      "tracking": -0.02,
+      "leading": 1.55,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "right",
+      "widthRatio": 0.24,
+      "top": 6790,
+      "tag": "td",
+      "kind": "heading"
+     },
+     {
+      "text": "Made by an institute",
+      "words": 4,
+      "chars": 20,
+      "lines": 1,
+      "size": 63.4,
+      "vw": 4.4,
+      "font": "Sora",
+      "weight": 700,
+      "tracking": -0.03,
+      "leading": 1,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "right",
+      "widthRatio": 0.53,
+      "top": 8139,
+      "tag": "h2",
+      "kind": "heading"
+     },
+     {
+      "text": "Questions",
+      "words": 1,
+      "chars": 9,
+      "lines": 1,
+      "size": 63.4,
+      "vw": 4.4,
+      "font": "Sora",
+      "weight": 700,
+      "tracking": -0.03,
+      "leading": 1,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "left",
+      "widthRatio": 0.3,
+      "top": 9333,
+      "tag": "h2",
+      "kind": "heading"
+     },
+     {
+      "text": "See it on your courses",
+      "words": 5,
+      "chars": 22,
+      "lines": 1,
+      "size": 63.4,
+      "vw": 4.4,
+      "font": "Sora",
+      "weight": 700,
+      "tracking": -0.03,
+      "leading": 1,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "left",
+      "widthRatio": 0.55,
+      "top": 10446,
+      "tag": "h2",
+      "kind": "heading"
+     }
+    ],
+    "headingSummary": {
+     "count": 13,
+     "maxLines": 2,
+     "over2Lines": 0,
+     "statements": 2,
+     "centered": 0,
+     "medianWords": 1,
+     "mixedFontHeadings": 0
+    },
+    "type": {
+     "families": [
+      {
+       "family": "Sora",
+       "share": 1,
+       "mono": false
+      }
+     ],
+     "familyCount": 1,
+     "sizes": [
+      14,
+      18,
+      22,
+      24,
+      63,
+      72,
+      135
+     ],
+     "sizeCount": 7,
+     "notLoaded": [],
+     "body": {
+      "font": "Sora",
+      "size": 18,
+      "leading": 1.55,
+      "weight": 400,
+      "tracking": 0,
+      "contrast": 7.6
+     },
+     "measureChars": 64,
+     "max": {
+      "size": 135.4,
+      "vw": 9.4,
+      "font": "Sora",
+      "text": "Run your"
+     },
+     "monoShare": 0,
+     "monoProseShare": 0,
+     "monoFamilies": [],
+     "monoSamples": [],
+     "microLabels": 0,
+     "microLabelShare": 0,
+     "microSamples": [],
+     "upperShare": 0,
+     "centerShare": 0.01,
+     "smallText": 0
+    },
+    "eyebrows": [],
+    "numbered": [],
+    "color": {
+     "bodyBg": "#f5f9fd",
+     "bodyBgHsl": {
+      "h": 210,
+      "s": 0.67,
+      "l": 0.98
+     },
+     "dark": false,
+     "sectionBgs": [
+      {
+       "color": "#f1f2f5",
+       "top": 0,
+       "hsl": {
+        "h": 225,
+        "s": 0.17,
+        "l": 0.95
+       }
+      },
+      {
+       "color": "#102f5b",
+       "top": 985,
+       "hsl": {
+        "h": 215,
+        "s": 0.7,
+        "l": 0.21
+       }
+      },
+      {
+       "color": "#ffffff",
+       "top": 985,
+       "hsl": {
+        "h": 0,
+        "s": 0,
+        "l": 1
+       }
+      },
+      {
+       "color": "#ff790f",
+       "top": 2330,
+       "hsl": {
+        "h": 27,
+        "s": 1,
+        "l": 0.53
+       }
+      },
+      {
+       "color": "#e4e8ee",
+       "top": 9213,
+       "hsl": {
+        "h": 216,
+        "s": 0.23,
+        "l": 0.91
+       }
+      }
+     ],
+     "textColors": [
+      {
+       "color": "#10213b",
+       "share": 0.5
+      },
+      {
+       "color": "#5f6a7d",
+       "share": 0.23
+      },
+      {
+       "color": "#b9c4d6",
+       "share": 0.08
+      },
+      {
+       "color": "#1d2a3f",
+       "share": 0.06
+      },
+      {
+       "color": "#55627a",
+       "share": 0.06
+      }
+     ],
+     "button": {
+      "bg": "#10213b",
+      "hsl": {
+       "h": 216,
+       "s": 0.57,
+       "l": 0.15
+      },
+      "fg": "#ffffff"
+     },
+     "lowContrast": []
+    },
+    "buttons": {
+     "count": 15,
+     "inHero": 2,
+     "radius": 0,
+     "height": 52,
+     "withShadow": 0,
+     "withGradient": 0,
+     "mono": 0,
+     "upper": 0,
+     "heroLabels": [
+      "Register your institute",
+      "Register institute"
+     ]
+    },
+    "surfaces": {
+     "shadowStatic": 0,
+     "shadowOverlay": 1,
+     "shadowSamples": [],
+     "gradients": 0,
+     "scrims": 0,
+     "gradientSamples": [],
+     "gradientText": 0,
+     "hairlines": 0,
+     "hairlineSamples": [],
+     "outlinedBoxes": 0,
+     "dashed": 0,
+     "blurred": 1,
+     "roundedBoxes": 0,
+     "boxRadius": 0,
+     "squareMedia": 2,
+     "roundedMedia": 0,
+     "mediaRadius": 0,
+     "textShadow": 0,
+     "cardRows": []
+    },
+    "heroMedia": [],
+    "nav": {
+     "links": 7,
+     "fixed": false,
+     "height": 985,
+     "floatingPill": false,
+     "blur": false
+    },
+    "fontsLoaded": [
+     "sora",
+     "inter"
+    ]
+   },
+   "layout": {
+    "viewport": {
+     "w": 1440,
+     "h": 900
+    },
+    "pageH": 11956,
+    "margins": {
+     "left": 32,
+     "right": 37
+    },
+    "sections": [
+     {
+      "sel": "header#top.kp-hero",
+      "tag": "header",
+      "top": 0,
+      "height": 985,
+      "words": 89,
+      "media": 0,
+      "middle": 146,
+      "heading": {
+       "text": "Run your",
+       "size": 135,
+       "tag": "h1"
+      },
+      "left": 32,
+      "right": 48,
+      "textLeft": 32,
+      "textRight": 48,
+      "fullBleed": false,
+      "footer": false,
+      "hero": true,
+      "continues": false,
+      "pinned": false
+     },
+     {
+      "sel": "section#fees.kp-showcase",
+      "tag": "section",
+      "top": 985,
+      "height": 1344,
+      "words": 176,
+      "media": 0,
+      "middle": 208,
+      "heading": null,
+      "left": 32,
+      "right": 32,
+      "textLeft": 32,
+      "textRight": 32,
+      "fullBleed": false,
+      "footer": false,
+      "hero": false,
+      "continues": true,
+      "pinned": false
+     },
+     {
+      "sel": "section#plan.kp-finder",
+      "tag": "section",
+      "top": 2330,
+      "height": 1872,
+      "words": 147,
+      "media": 0,
+      "middle": 273,
+      "heading": {
+       "text": "₹4,999",
+       "size": 63,
+       "tag": "p"
+      },
+      "left": 158,
+      "right": 32,
+      "textLeft": 158,
+      "textRight": 36,
+      "fullBleed": false,
+      "footer": false,
+      "hero": false,
+      "continues": true,
+      "pinned": true
+     },
+     {
+      "sel": "section.kp-how",
+      "tag": "section",
+      "top": 4202,
+      "height": 2289,
+      "words": 236,
+      "media": 0,
+      "middle": 0,
+      "heading": {
+       "text": "From sign-up to first class",
+       "size": 63,
+       "tag": "h2"
+      },
+      "left": 388,
+      "right": 380,
+      "textLeft": 388,
+      "textRight": 380,
+      "fullBleed": false,
+      "footer": false,
+      "hero": false,
+      "continues": true,
+      "pinned": false
+     },
+     {
+      "sel": "section#pricing.kp-pricing",
+      "tag": "section",
+      "top": 6491,
+      "height": 1528,
+      "words": 102,
+      "media": 0,
+      "middle": 222,
+      "heading": {
+       "text": "Pricing",
+       "size": 63,
+       "tag": "h2"
+      },
+      "left": 44,
+      "right": 58,
+      "textLeft": 44,
+      "textRight": 58,
+      "fullBleed": false,
+      "footer": false,
+      "hero": false,
+      "continues": true,
+      "pinned": false
+     },
+     {
+      "sel": "section#about.kp-about",
+      "tag": "section",
+      "top": 8019,
+      "height": 1194,
+      "words": 92,
+      "media": 1,
+      "middle": 119,
+      "heading": {
+       "text": "Made by an institute",
+       "size": 63,
+       "tag": "h2"
+      },
+      "left": 32,
+      "right": 220,
+      "textLeft": 32,
+      "textRight": 220,
+      "fullBleed": true,
+      "footer": false,
+      "hero": false,
+      "continues": true,
+      "pinned": false
+     },
+     {
+      "sel": "section#faq.kp-faq",
+      "tag": "section",
+      "top": 9213,
+      "height": 1113,
+      "words": 370,
+      "media": 0,
+      "middle": 114,
+      "heading": {
+       "text": "Questions",
+       "size": 63,
+       "tag": "h2"
+      },
+      "left": 32,
+      "right": 35,
+      "textLeft": 32,
+      "textRight": 35,
+      "fullBleed": false,
+      "footer": false,
+      "hero": false,
+      "continues": true,
+      "pinned": false
+     },
+     {
+      "sel": "section#contact.kp-contact",
+      "tag": "section",
+      "top": 10326,
+      "height": 1032,
+      "words": 49,
+      "media": 1,
+      "middle": 141,
+      "heading": {
+       "text": "See it on your courses",
+       "size": 63,
+       "tag": "h2"
+      },
+      "left": 32,
+      "right": 32,
+      "textLeft": 32,
+      "textRight": 232,
+      "fullBleed": false,
+      "footer": false,
+      "hero": false,
+      "continues": true,
+      "pinned": false
+     },
+     {
+      "sel": "footer.kp-footer",
+      "tag": "footer",
+      "top": 11358,
+      "height": 599,
+      "words": 63,
+      "media": 1,
+      "middle": 0,
+      "heading": null,
+      "left": 32,
+      "right": 32,
+      "textLeft": 32,
+      "textRight": 43,
+      "fullBleed": false,
+      "footer": true,
+      "hero": false,
+      "continues": false,
+      "pinned": false
+     }
+    ],
+    "gaps": [],
+    "h1s": [
+     {
+      "text": "Run your institute.",
+      "size": 135,
+      "top": 187,
+      "firstScreen": true
+     }
+    ],
+    "edgeText": [],
+    "edges": [
+     {
+      "x": 468,
+      "n": 10
+     },
+     {
+      "x": 835,
+      "n": 6
+     },
+     {
+      "x": 966,
+      "n": 6
+     },
+     {
+      "x": 32,
+      "n": 5
+     },
+     {
+      "x": 500,
+      "n": 2
+     },
+     {
+      "x": 809,
+      "n": 2
+     },
+     {
+      "x": 147,
+      "n": 1
+     },
+     {
+      "x": 388,
+      "n": 1
+     },
+     {
+      "x": 1074,
+      "n": 1
+     }
+    ],
+    "leftBlocks": 34,
+    "bodySize": 18,
+    "stage": false,
+    "explains": true,
+    "slivers": [],
+    "voidShare": 0.13,
+    "voidBox": {
+     "x": 1140,
+     "y": 120,
+     "w": 300,
+     "h": 540
+    }
+   },
+   "app": null,
+   "consoleErrors": []
+  },
+  {
+   "width": 768,
+   "height": 1024,
+   "load": "load",
+   "screens": 12,
+   "filled": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "motion": {
+    "elements": 27,
+    "css": 6,
+    "transitions": 21,
+    "scripted": 0,
+    "videos": 0,
+    "playingVideos": 0
+   },
+   "metrics": {
+    "viewport": {
+     "w": 768,
+     "h": 1024
+    },
+    "page": {
+     "height": 14433,
+     "screens": 14.1,
+     "words": 1378,
+     "img": 2,
+     "video": 0,
+     "canvas": 0,
+     "svg": 2,
+     "sections": 8,
+     "horizontalOverflow": 0,
+     "overflowCulprits": [],
+     "uiFragments": 9,
+     "uiAbuse": false,
+     "realPictures": 2,
+     "videoCount": 0,
+     "uiPictures": 4,
+     "pictureSamples": [
+      "college-classroom.jpg",
+      "bangalore-street.jpg"
+     ],
+     "blendText": 0,
+     "sideScrollers": 0,
+     "brokenImages": [],
+     "emoji": [],
+     "videosNoPoster": 0
+    },
+    "hero": {
+     "text": "Run your institute.",
+     "words": 3,
+     "chars": 19,
+     "lines": 2,
+     "size": 115.2,
+     "vw": 15,
+     "font": "Sora",
+     "weight": 800,
+     "tracking": -0.045,
+     "leading": 0.88,
+     "upper": false,
+     "italic": false,
+     "mono": false,
+     "align": "left",
+     "position": "center",
+     "widthRatio": 0.92,
+     "top": 102,
+     "tag": "h1",
+     "kind": "heading"
+    },
+    "h1": {
+     "text": "Run your institute.",
+     "words": 3,
+     "lines": 2,
+     "size": 115.2,
+     "font": "Sora"
+    },
+    "headings": [
+     {
+      "text": "Run your institute.",
+      "words": 3,
+      "chars": 19,
+      "lines": 2,
+      "size": 115.2,
+      "vw": 15,
+      "font": "Sora",
+      "weight": 800,
+      "tracking": -0.045,
+      "leading": 0.88,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "center",
+      "widthRatio": 0.92,
+      "top": 102,
+      "tag": "h1",
+      "kind": "heading"
+     },
+     {
+      "text": "₹0",
+      "words": 1,
+      "chars": 2,
+      "lines": 1,
+      "size": 36,
+      "vw": 4.7,
+      "font": "Sora",
+      "weight": 800,
+      "tracking": -0.03,
+      "leading": 1,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "left",
+      "widthRatio": 0.42,
+      "top": 595,
+      "tag": "p",
+      "kind": "statement"
+     },
+     {
+      "text": "Your UPI, your fees.",
+      "words": 4,
+      "chars": 20,
+      "lines": 1,
+      "size": 40,
+      "vw": 5.2,
+      "font": "Sora",
+      "weight": 800,
+      "tracking": -0.035,
+      "leading": 1,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "center",
+      "widthRatio": 1,
+      "top": 2643,
+      "tag": "h2",
+      "kind": "heading"
+     },
+     {
+      "text": "Find your plan",
+      "words": 3,
+      "chars": 14,
+      "lines": 1,
+      "size": 36,
+      "vw": 4.7,
+      "font": "Sora",
+      "weight": 700,
+      "tracking": -0.03,
+      "leading": 1,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "right",
+      "widthRatio": 0.38,
+      "top": 2747,
+      "tag": "h2",
+      "kind": "heading"
+     },
+     {
+      "text": "₹4,999/month",
+      "words": 1,
+      "chars": 12,
+      "lines": 1,
+      "size": 36,
+      "vw": 4.7,
+      "font": "Sora",
+      "weight": 800,
+      "tracking": -0.03,
+      "leading": 1.1,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "left",
+      "widthRatio": 0.42,
+      "top": 3085,
+      "tag": "p",
+      "kind": "statement"
+     },
+     {
+      "text": "From sign-up to first class",
+      "words": 5,
+      "chars": 27,
+      "lines": 1,
+      "size": 36,
+      "vw": 4.7,
+      "font": "Sora",
+      "weight": 700,
+      "tracking": -0.03,
+      "leading": 1,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "center",
+      "widthRatio": 0.89,
+      "top": 5059,
+      "tag": "h2",
+      "kind": "heading"
+     },
+     {
+      "text": "Pricing",
+      "words": 1,
+      "chars": 7,
+      "lines": 1,
+      "size": 36,
+      "vw": 4.7,
+      "font": "Sora",
+      "weight": 700,
+      "tracking": -0.03,
+      "leading": 1,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "center",
+      "widthRatio": 0.92,
+      "top": 7230,
+      "tag": "h2",
+      "kind": "heading"
+     },
+     {
+      "text": "Basic",
+      "words": 1,
+      "chars": 5,
+      "lines": 1,
+      "size": 36,
+      "vw": 4.7,
+      "font": "Sora",
+      "weight": 800,
+      "tracking": -0.03,
+      "leading": 1,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "center",
+      "widthRatio": 0.92,
+      "top": 7378,
+      "tag": "h3",
+      "kind": "heading"
+     },
+     {
+      "text": "Professional",
+      "words": 1,
+      "chars": 12,
+      "lines": 1,
+      "size": 36,
+      "vw": 4.7,
+      "font": "Sora",
+      "weight": 800,
+      "tracking": -0.03,
+      "leading": 1,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "center",
+      "widthRatio": 0.92,
+      "top": 8185,
+      "tag": "h3",
+      "kind": "heading"
+     },
+     {
+      "text": "Enterprise",
+      "words": 1,
+      "chars": 10,
+      "lines": 1,
+      "size": 36,
+      "vw": 4.7,
+      "font": "Sora",
+      "weight": 800,
+      "tracking": -0.03,
+      "leading": 1,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "center",
+      "widthRatio": 0.92,
+      "top": 8965,
+      "tag": "h3",
+      "kind": "heading"
+     },
+     {
+      "text": "Made by an institute",
+      "words": 4,
+      "chars": 20,
+      "lines": 1,
+      "size": 36,
+      "vw": 4.7,
+      "font": "Sora",
+      "weight": 700,
+      "tracking": -0.03,
+      "leading": 1,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "right",
+      "widthRatio": 0.7,
+      "top": 9949,
+      "tag": "h2",
+      "kind": "heading"
+     },
+     {
+      "text": "Questions",
+      "words": 1,
+      "chars": 9,
+      "lines": 1,
+      "size": 36,
+      "vw": 4.7,
+      "font": "Sora",
+      "weight": 700,
+      "tracking": -0.03,
+      "leading": 1,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "left",
+      "widthRatio": 0.21,
+      "top": 10907,
+      "tag": "h2",
+      "kind": "heading"
+     },
+     {
+      "text": "See it on your courses",
+      "words": 5,
+      "chars": 22,
+      "lines": 1,
+      "size": 36,
+      "vw": 4.7,
+      "font": "Sora",
+      "weight": 700,
+      "tracking": -0.03,
+      "leading": 1,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "center",
+      "widthRatio": 0.92,
+      "top": 12630,
+      "tag": "h2",
+      "kind": "heading"
+     }
+    ],
+    "headingSummary": {
+     "count": 13,
+     "maxLines": 2,
+     "over2Lines": 0,
+     "statements": 2,
+     "centered": 0,
+     "medianWords": 1,
+     "mixedFontHeadings": 0
+    },
+    "type": {
+     "families": [
+      {
+       "family": "Sora",
+       "share": 1,
+       "mono": false
+      }
+     ],
+     "familyCount": 1,
+     "sizes": [
+      14,
+      18,
+      19,
+      20,
+      22,
+      36,
+      40,
+      115
+     ],
+     "sizeCount": 8,
+     "notLoaded": [],
+     "body": {
+      "font": "Sora",
+      "size": 18,
+      "leading": 1.55,
+      "weight": 400,
+      "tracking": 0,
+      "contrast": 7.6
+     },
+     "measureChars": 54,
+     "max": {
+      "size": 115.2,
+      "vw": 15,
+      "font": "Sora",
+      "text": "Run your"
+     },
+     "monoShare": 0,
+     "monoProseShare": 0,
+     "monoFamilies": [],
+     "monoSamples": [],
+     "microLabels": 0,
+     "microLabelShare": 0,
+     "microSamples": [],
+     "upperShare": 0,
+     "centerShare": 0.01,
+     "smallText": 0
+    },
+    "eyebrows": [],
+    "numbered": [],
+    "color": {
+     "bodyBg": "#f5f9fd",
+     "bodyBgHsl": {
+      "h": 210,
+      "s": 0.67,
+      "l": 0.98
+     },
+     "dark": false,
+     "sectionBgs": [
+      {
+       "color": "#f1f2f5",
+       "top": 0,
+       "hsl": {
+        "h": 225,
+        "s": 0.17,
+        "l": 0.95
+       }
+      },
+      {
+       "color": "#ffffff",
+       "top": 706,
+       "hsl": {
+        "h": 0,
+        "s": 0,
+        "l": 1
+       }
+      },
+      {
+       "color": "#102f5b",
+       "top": 1139,
+       "hsl": {
+        "h": 215,
+        "s": 0.7,
+        "l": 0.21
+       }
+      },
+      {
+       "color": "#ff790f",
+       "top": 2675,
+       "hsl": {
+        "h": 27,
+        "s": 1,
+        "l": 0.53
+       }
+      },
+      {
+       "color": "#e4e8ee",
+       "top": 10787,
+       "hsl": {
+        "h": 216,
+        "s": 0.23,
+        "l": 0.91
+       }
+      }
+     ],
+     "textColors": [
+      {
+       "color": "#10213b",
+       "share": 0.49
+      },
+      {
+       "color": "#5f6a7d",
+       "share": 0.24
+      },
+      {
+       "color": "#b9c4d6",
+       "share": 0.07
+      },
+      {
+       "color": "#1d2a3f",
+       "share": 0.06
+      },
+      {
+       "color": "#55627a",
+       "share": 0.05
+      }
+     ],
+     "button": {
+      "bg": "#10213b",
+      "hsl": {
+       "h": 216,
+       "s": 0.57,
+       "l": 0.15
+      },
+      "fg": "#ffffff"
+     },
+     "lowContrast": []
+    },
+    "buttons": {
+     "count": 15,
+     "inHero": 3,
+     "radius": 0,
+     "height": 52,
+     "withShadow": 0,
+     "withGradient": 0,
+     "mono": 0,
+     "upper": 0,
+     "heroLabels": [
+      "Register your institute",
+      "Register institute",
+      "Reject"
+     ]
+    },
+    "surfaces": {
+     "shadowStatic": 0,
+     "shadowOverlay": 1,
+     "shadowSamples": [],
+     "gradients": 0,
+     "scrims": 0,
+     "gradientSamples": [],
+     "gradientText": 0,
+     "hairlines": 0,
+     "hairlineSamples": [],
+     "outlinedBoxes": 0,
+     "dashed": 0,
+     "blurred": 1,
+     "roundedBoxes": 0,
+     "boxRadius": 0,
+     "squareMedia": 2,
+     "roundedMedia": 0,
+     "mediaRadius": 0,
+     "textShadow": 0,
+     "cardRows": []
+    },
+    "heroMedia": [],
+    "nav": {
+     "links": 7,
+     "fixed": false,
+     "height": 1139,
+     "floatingPill": false,
+     "blur": false
+    },
+    "fontsLoaded": [
+     "sora",
+     "inter"
+    ]
+   },
+   "layout": {
+    "viewport": {
+     "w": 768,
+     "h": 1024
+    },
+    "pageH": 14433,
+    "margins": {
+     "left": 19,
+     "right": 32
+    },
+    "sections": [
+     {
+      "sel": "header#top.kp-hero",
+      "tag": "header",
+      "top": 0,
+      "height": 1139,
+      "words": 112,
+      "media": 0,
+      "middle": 34,
+      "heading": {
+       "text": "Run your",
+       "size": 115,
+       "tag": "h1"
+      },
+      "left": 19,
+      "right": 19,
+      "textLeft": 19,
+      "textRight": 19,
+      "fullBleed": false,
+      "footer": false,
+      "hero": true,
+      "continues": false,
+      "pinned": false
+     },
+     {
+      "sel": "section#fees.kp-showcase",
+      "tag": "section",
+      "top": 1139,
+      "height": 1536,
+      "words": 176,
+      "media": 0,
+      "middle": 64,
+      "heading": null,
+      "left": 32,
+      "right": 32,
+      "textLeft": 32,
+      "textRight": 32,
+      "fullBleed": false,
+      "footer": false,
+      "hero": false,
+      "continues": true,
+      "pinned": false
+     },
+     {
+      "sel": "section#plan.kp-finder",
+      "tag": "section",
+      "top": 2675,
+      "height": 2264,
+      "words": 147,
+      "media": 0,
+      "middle": 109,
+      "heading": {
+       "text": "₹4,999",
+       "size": 36,
+       "tag": "p"
+      },
+      "left": 50,
+      "right": 32,
+      "textLeft": 50,
+      "textRight": 33,
+      "fullBleed": false,
+      "footer": false,
+      "hero": false,
+      "continues": true,
+      "pinned": true
+     },
+     {
+      "sel": "section.kp-how",
+      "tag": "section",
+      "top": 4939,
+      "height": 2171,
+      "words": 236,
+      "media": 0,
+      "middle": 0,
+      "heading": {
+       "text": "From sign-up to first class",
+       "size": 36,
+       "tag": "h2"
+      },
+      "left": 32,
+      "right": 64,
+      "textLeft": 32,
+      "textRight": 64,
+      "fullBleed": false,
+      "footer": false,
+      "hero": false,
+      "continues": true,
+      "pinned": false
+     },
+     {
+      "sel": "section#pricing.kp-pricing",
+      "tag": "section",
+      "top": 7110,
+      "height": 2719,
+      "words": 135,
+      "media": 0,
+      "middle": 0,
+      "heading": {
+       "text": "Pricing",
+       "size": 36,
+       "tag": "h2"
+      },
+      "left": 32,
+      "right": 32,
+      "textLeft": 32,
+      "textRight": 32,
+      "fullBleed": false,
+      "footer": false,
+      "hero": false,
+      "continues": true,
+      "pinned": false
+     },
+     {
+      "sel": "section#about.kp-about",
+      "tag": "section",
+      "top": 9829,
+      "height": 958,
+      "words": 92,
+      "media": 1,
+      "middle": 0,
+      "heading": {
+       "text": "Made by an institute",
+       "size": 36,
+       "tag": "h2"
+      },
+      "left": 16,
+      "right": 27,
+      "textLeft": 32,
+      "textRight": 33,
+      "fullBleed": false,
+      "footer": false,
+      "hero": false,
+      "continues": true,
+      "pinned": false
+     },
+     {
+      "sel": "section#faq.kp-faq",
+      "tag": "section",
+      "top": 10787,
+      "height": 1699,
+      "words": 370,
+      "media": 0,
+      "middle": 0,
+      "heading": {
+       "text": "Questions",
+       "size": 36,
+       "tag": "h2"
+      },
+      "left": 32,
+      "right": 33,
+      "textLeft": 32,
+      "textRight": 33,
+      "fullBleed": false,
+      "footer": false,
+      "hero": false,
+      "continues": true,
+      "pinned": false
+     },
+     {
+      "sel": "section#contact.kp-contact",
+      "tag": "section",
+      "top": 12486,
+      "height": 1269,
+      "words": 0,
+      "media": 0,
+      "middle": 0,
+      "heading": null,
+      "left": null,
+      "right": null,
+      "textLeft": null,
+      "textRight": null,
+      "fullBleed": false,
+      "footer": false,
+      "hero": false,
+      "continues": true,
+      "pinned": false
+     },
+     {
+      "sel": "footer.kp-footer",
+      "tag": "footer",
+      "top": 13755,
+      "height": 678,
+      "words": 63,
+      "media": 1,
+      "middle": 0,
+      "heading": null,
+      "left": 32,
+      "right": 32,
+      "textLeft": 32,
+      "textRight": 87,
+      "fullBleed": false,
+      "footer": true,
+      "hero": false,
+      "continues": false,
+      "pinned": false
+     }
+    ],
+    "gaps": [
+     {
+      "top": 12344,
+      "height": 1452
+     }
+    ],
+    "h1s": [
+     {
+      "text": "Run your institute.",
+      "size": 115,
+      "top": 102,
+      "firstScreen": true
+     }
+    ],
+    "edgeText": [],
+    "edges": [
+     {
+      "x": 197,
+      "n": 15
+     },
+     {
+      "x": 32,
+      "n": 11
+     },
+     {
+      "x": 443,
+      "n": 6
+     },
+     {
+      "x": 396,
+      "n": 2
+     },
+     {
+      "x": 550,
+      "n": 1
+     }
+    ],
+    "leftBlocks": 35,
+    "bodySize": 18,
+    "stage": false,
+    "explains": true,
+    "slivers": [],
+    "voidShare": 0,
+    "voidBox": null
+   },
+   "app": null,
+   "consoleErrors": []
+  },
+  {
+   "width": 390,
+   "height": 844,
+   "load": "load",
+   "screens": 12,
+   "filled": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "motion": {
+    "elements": 24,
+    "css": 6,
+    "transitions": 18,
+    "scripted": 0,
+    "videos": 0,
+    "playingVideos": 0
+   },
+   "metrics": {
+    "viewport": {
+     "w": 390,
+     "h": 844
+    },
+    "page": {
+     "height": 15376,
+     "screens": 18.2,
+     "words": 1335,
+     "img": 2,
+     "video": 0,
+     "canvas": 0,
+     "svg": 2,
+     "sections": 8,
+     "horizontalOverflow": 0,
+     "overflowCulprits": [],
+     "uiFragments": 9,
+     "uiAbuse": false,
+     "realPictures": 1,
+     "videoCount": 0,
+     "uiPictures": 4,
+     "pictureSamples": [
+      "college-classroom.jpg"
+     ],
+     "blendText": 0,
+     "sideScrollers": 0,
+     "brokenImages": [],
+     "emoji": [],
+     "videosNoPoster": 0
+    },
+    "hero": {
+     "text": "Run your institute.",
+     "words": 3,
+     "chars": 19,
+     "lines": 2,
+     "size": 58.5,
+     "vw": 15,
+     "font": "Sora",
+     "weight": 800,
+     "tracking": -0.045,
+     "leading": 0.88,
+     "upper": false,
+     "italic": false,
+     "mono": false,
+     "align": "left",
+     "position": "center",
+     "widthRatio": 0.9,
+     "top": 97,
+     "tag": "h1",
+     "kind": "heading"
+    },
+    "h1": {
+     "text": "Run your institute.",
+     "words": 3,
+     "lines": 2,
+     "size": 58.5,
+     "font": "Sora"
+    },
+    "headings": [
+     {
+      "text": "Run your institute.",
+      "words": 3,
+      "chars": 19,
+      "lines": 2,
+      "size": 58.5,
+      "vw": 15,
+      "font": "Sora",
+      "weight": 800,
+      "tracking": -0.045,
+      "leading": 0.88,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "center",
+      "widthRatio": 0.9,
+      "top": 97,
+      "tag": "h1",
+      "kind": "heading"
+     },
+     {
+      "text": "₹0",
+      "words": 1,
+      "chars": 2,
+      "lines": 1,
+      "size": 36,
+      "vw": 9.2,
+      "font": "Sora",
+      "weight": 800,
+      "tracking": -0.03,
+      "leading": 1,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "left",
+      "widthRatio": 0.52,
+      "top": 574,
+      "tag": "p",
+      "kind": "statement"
+     },
+     {
+      "text": "248",
+      "words": 1,
+      "chars": 3,
+      "lines": 1,
+      "size": 22,
+      "vw": 5.6,
+      "font": "Sora",
+      "weight": 800,
+      "tracking": -0.02,
+      "leading": 1.4,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "left",
+      "widthRatio": 0.4,
+      "top": 792,
+      "tag": "dd",
+      "kind": "statement"
+     },
+     {
+      "text": "9",
+      "words": 1,
+      "chars": 1,
+      "lines": 1,
+      "size": 22,
+      "vw": 5.6,
+      "font": "Sora",
+      "weight": 800,
+      "tracking": -0.02,
+      "leading": 1.4,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "right",
+      "widthRatio": 0.41,
+      "top": 792,
+      "tag": "dd",
+      "kind": "statement"
+     },
+     {
+      "text": "31",
+      "words": 1,
+      "chars": 2,
+      "lines": 1,
+      "size": 22,
+      "vw": 5.6,
+      "font": "Sora",
+      "weight": 800,
+      "tracking": -0.02,
+      "leading": 1.4,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "left",
+      "widthRatio": 0.4,
+      "top": 895,
+      "tag": "dd",
+      "kind": "statement"
+     },
+     {
+      "text": "₹3,86,450",
+      "words": 1,
+      "chars": 9,
+      "lines": 1,
+      "size": 22,
+      "vw": 5.6,
+      "font": "Sora",
+      "weight": 800,
+      "tracking": -0.02,
+      "leading": 1.4,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "right",
+      "widthRatio": 0.41,
+      "top": 895,
+      "tag": "dd",
+      "kind": "statement"
+     },
+     {
+      "text": "Your UPI, your fees.",
+      "words": 4,
+      "chars": 20,
+      "lines": 2,
+      "size": 42.9,
+      "vw": 11,
+      "font": "Sora",
+      "weight": 800,
+      "tracking": -0.035,
+      "leading": 1,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "center",
+      "widthRatio": 1,
+      "top": 1751,
+      "tag": "h2",
+      "kind": "heading"
+     },
+     {
+      "text": "₹4,999/month",
+      "words": 1,
+      "chars": 12,
+      "lines": 1,
+      "size": 36,
+      "vw": 9.2,
+      "font": "Sora",
+      "weight": 800,
+      "tracking": -0.03,
+      "leading": 1.1,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "center",
+      "widthRatio": 0.9,
+      "top": 3120,
+      "tag": "p",
+      "kind": "statement"
+     },
+     {
+      "text": "Find your plan",
+      "words": 3,
+      "chars": 14,
+      "lines": 1,
+      "size": 36,
+      "vw": 9.2,
+      "font": "Sora",
+      "weight": 700,
+      "tracking": -0.03,
+      "leading": 1,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "center",
+      "widthRatio": 0.9,
+      "top": 3311,
+      "tag": "h2",
+      "kind": "heading"
+     },
+     {
+      "text": "From sign-up to first class",
+      "words": 5,
+      "chars": 27,
+      "lines": 2,
+      "size": 36,
+      "vw": 9.2,
+      "font": "Sora",
+      "weight": 700,
+      "tracking": -0.03,
+      "leading": 1,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "center",
+      "widthRatio": 0.9,
+      "top": 4644,
+      "tag": "h2",
+      "kind": "heading"
+     },
+     {
+      "text": "Pricing",
+      "words": 1,
+      "chars": 7,
+      "lines": 1,
+      "size": 36,
+      "vw": 9.2,
+      "font": "Sora",
+      "weight": 700,
+      "tracking": -0.03,
+      "leading": 1,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "center",
+      "widthRatio": 0.9,
+      "top": 7287,
+      "tag": "h2",
+      "kind": "heading"
+     },
+     {
+      "text": "Basic",
+      "words": 1,
+      "chars": 5,
+      "lines": 1,
+      "size": 36,
+      "vw": 9.2,
+      "font": "Sora",
+      "weight": 800,
+      "tracking": -0.03,
+      "leading": 1,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "center",
+      "widthRatio": 0.9,
+      "top": 7403,
+      "tag": "h3",
+      "kind": "heading"
+     },
+     {
+      "text": "Professional",
+      "words": 1,
+      "chars": 12,
+      "lines": 1,
+      "size": 36,
+      "vw": 9.2,
+      "font": "Sora",
+      "weight": 800,
+      "tracking": -0.03,
+      "leading": 1,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "center",
+      "widthRatio": 0.9,
+      "top": 8216,
+      "tag": "h3",
+      "kind": "heading"
+     },
+     {
+      "text": "Enterprise",
+      "words": 1,
+      "chars": 10,
+      "lines": 1,
+      "size": 36,
+      "vw": 9.2,
+      "font": "Sora",
+      "weight": 800,
+      "tracking": -0.03,
+      "leading": 1,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "center",
+      "widthRatio": 0.9,
+      "top": 9030,
+      "tag": "h3",
+      "kind": "heading"
+     },
+     {
+      "text": "Made by an institute",
+      "words": 4,
+      "chars": 20,
+      "lines": 2,
+      "size": 36,
+      "vw": 9.2,
+      "font": "Sora",
+      "weight": 700,
+      "tracking": -0.03,
+      "leading": 1,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "center",
+      "widthRatio": 0.9,
+      "top": 10030,
+      "tag": "h2",
+      "kind": "heading"
+     },
+     {
+      "text": "Questions",
+      "words": 1,
+      "chars": 9,
+      "lines": 1,
+      "size": 36,
+      "vw": 9.2,
+      "font": "Sora",
+      "weight": 700,
+      "tracking": -0.03,
+      "leading": 1,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "center",
+      "widthRatio": 0.9,
+      "top": 11169,
+      "tag": "h2",
+      "kind": "heading"
+     },
+     {
+      "text": "See it on your courses",
+      "words": 5,
+      "chars": 22,
+      "lines": 2,
+      "size": 36,
+      "vw": 9.2,
+      "font": "Sora",
+      "weight": 700,
+      "tracking": -0.03,
+      "leading": 1,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "center",
+      "widthRatio": 0.9,
+      "top": 13379,
+      "tag": "h2",
+      "kind": "heading"
+     }
+    ],
+    "headingSummary": {
+     "count": 17,
+     "maxLines": 2,
+     "over2Lines": 0,
+     "statements": 6,
+     "centered": 0,
+     "medianWords": 1,
+     "mixedFontHeadings": 0
+    },
+    "type": {
+     "families": [
+      {
+       "family": "Sora",
+       "share": 1,
+       "mono": false
+      }
+     ],
+     "familyCount": 1,
+     "sizes": [
+      13,
+      14,
+      17,
+      18,
+      19,
+      20,
+      36,
+      43,
+      59
+     ],
+     "sizeCount": 9,
+     "notLoaded": [],
+     "body": {
+      "font": "Sora",
+      "size": 17,
+      "leading": 1.55,
+      "weight": 400,
+      "tracking": 0,
+      "contrast": 7.6
+     },
+     "measureChars": 35,
+     "max": {
+      "size": 58.5,
+      "vw": 15,
+      "font": "Sora",
+      "text": "Run your"
+     },
+     "monoShare": 0,
+     "monoProseShare": 0,
+     "monoFamilies": [],
+     "monoSamples": [],
+     "microLabels": 0,
+     "microLabelShare": 0,
+     "microSamples": [],
+     "upperShare": 0,
+     "centerShare": 0.01,
+     "smallText": 0
+    },
+    "eyebrows": [],
+    "numbered": [],
+    "color": {
+     "bodyBg": "#f5f9fd",
+     "bodyBgHsl": {
+      "h": 210,
+      "s": 0.67,
+      "l": 0.98
+     },
+     "dark": false,
+     "sectionBgs": [
+      {
+       "color": "#f1f2f5",
+       "top": 0,
+       "hsl": {
+        "h": 225,
+        "s": 0.17,
+        "l": 0.95
+       }
+      },
+      {
+       "color": "#ffffff",
+       "top": 705,
+       "hsl": {
+        "h": 0,
+        "s": 0,
+        "l": 1
+       }
+      },
+      {
+       "color": "#102f5b",
+       "top": 1241,
+       "hsl": {
+        "h": 215,
+        "s": 0.7,
+        "l": 0.21
+       }
+      },
+      {
+       "color": "#e4e8ee",
+       "top": 11057,
+       "hsl": {
+        "h": 216,
+        "s": 0.23,
+        "l": 0.91
+       }
+      }
+     ],
+     "textColors": [
+      {
+       "color": "#10213b",
+       "share": 0.5
+      },
+      {
+       "color": "#5f6a7d",
+       "share": 0.25
+      },
+      {
+       "color": "#b9c4d6",
+       "share": 0.08
+      },
+      {
+       "color": "#55627a",
+       "share": 0.05
+      },
+      {
+       "color": "#1d2a3f",
+       "share": 0.04
+      }
+     ],
+     "button": {
+      "bg": "#10213b",
+      "hsl": {
+       "h": 216,
+       "s": 0.57,
+       "l": 0.15
+      },
+      "fg": "#ffffff"
+     },
+     "lowContrast": []
+    },
+    "buttons": {
+     "count": 15,
+     "inHero": 2,
+     "radius": 0,
+     "height": 52,
+     "withShadow": 0,
+     "withGradient": 0,
+     "mono": 0,
+     "upper": 0,
+     "heroLabels": [
+      "Register your institute",
+      "Register institute"
+     ]
+    },
+    "surfaces": {
+     "shadowStatic": 0,
+     "shadowOverlay": 1,
+     "shadowSamples": [],
+     "gradients": 0,
+     "scrims": 0,
+     "gradientSamples": [],
+     "gradientText": 0,
+     "hairlines": 0,
+     "hairlineSamples": [],
+     "outlinedBoxes": 0,
+     "dashed": 0,
+     "blurred": 1,
+     "roundedBoxes": 0,
+     "boxRadius": 0,
+     "squareMedia": 1,
+     "roundedMedia": 0,
+     "mediaRadius": 0,
+     "textShadow": 0,
+     "cardRows": []
+    },
+    "heroMedia": [],
+    "nav": {
+     "links": 3,
+     "fixed": false,
+     "height": 1241,
+     "floatingPill": false,
+     "blur": false
+    },
+    "fontsLoaded": [
+     "sora",
+     "inter"
+    ]
+   },
+   "layout": {
+    "viewport": {
+     "w": 390,
+     "h": 844
+    },
+    "pageH": 15376,
+    "margins": {
+     "left": 19,
+     "right": 20
+    },
+    "sections": [
+     {
+      "sel": "header#top.kp-hero",
+      "tag": "header",
+      "top": 0,
+      "height": 1241,
+      "words": 91,
+      "media": 0,
+      "middle": 0,
+      "heading": {
+       "text": "Run your",
+       "size": 59,
+       "tag": "h1"
+      },
+      "left": 13,
+      "right": 19,
+      "textLeft": 13,
+      "textRight": 19,
+      "fullBleed": false,
+      "footer": false,
+      "hero": true,
+      "continues": false,
+      "pinned": false
+     },
+     {
+      "sel": "div.kp-field.kp-field--dark",
+      "tag": "div",
+      "top": 1241,
+      "height": 510,
+      "words": 45,
+      "media": 0,
+      "middle": 0,
+      "heading": null,
+      "left": 20,
+      "right": 20,
+      "textLeft": 20,
+      "textRight": 21,
+      "fullBleed": false,
+      "footer": false,
+      "hero": false,
+      "continues": true,
+      "pinned": false
+     },
+     {
+      "sel": "div.kp-field.kp-field--light",
+      "tag": "div",
+      "top": 1877,
+      "height": 1140,
+      "words": 127,
+      "media": 0,
+      "middle": 0,
+      "heading": null,
+      "left": 20,
+      "right": 21,
+      "textLeft": 20,
+      "textRight": 21,
+      "fullBleed": false,
+      "footer": false,
+      "hero": false,
+      "continues": true,
+      "pinned": false
+     },
+     {
+      "sel": "h2#kp-fees-h.kp-split-h",
+      "tag": "h2",
+      "top": 1751,
+      "height": 126,
+      "words": 0,
+      "media": 0,
+      "middle": 0,
+      "heading": null,
+      "left": null,
+      "right": null,
+      "textLeft": null,
+      "textRight": null,
+      "fullBleed": false,
+      "footer": false,
+      "hero": false,
+      "continues": true,
+      "pinned": false
+     },
+     {
+      "sel": "div.kp-finder-stage",
+      "tag": "div",
+      "top": 3017,
+      "height": 246,
+      "words": 10,
+      "media": 0,
+      "middle": 0,
+      "heading": {
+       "text": "₹4,999",
+       "size": 36,
+       "tag": "p"
+      },
+      "left": 34,
+      "right": 34,
+      "textLeft": 34,
+      "textRight": 34,
+      "fullBleed": false,
+      "footer": false,
+      "hero": false,
+      "continues": true,
+      "pinned": true
+     },
+     {
+      "sel": "div.kp-finder-blocks",
+      "tag": "div",
+      "top": 3263,
+      "height": 1268,
+      "words": 125,
+      "media": 0,
+      "middle": 0,
+      "heading": {
+       "text": "Find your plan",
+       "size": 36,
+       "tag": "h2"
+      },
+      "left": 20,
+      "right": 20,
+      "textLeft": 20,
+      "textRight": 21,
+      "fullBleed": false,
+      "footer": false,
+      "hero": false,
+      "continues": true,
+      "pinned": false
+     },
+     {
+      "sel": "section.kp-how",
+      "tag": "section",
+      "top": 4532,
+      "height": 2643,
+      "words": 227,
+      "media": 0,
+      "middle": 0,
+      "heading": {
+       "text": "From sign-up to first class",
+       "size": 36,
+       "tag": "h2"
+      },
+      "left": 20,
+      "right": 22,
+      "textLeft": 20,
+      "textRight": 22,
+      "fullBleed": false,
+      "footer": false,
+      "hero": false,
+      "continues": true,
+      "pinned": false
+     },
+     {
+      "sel": "section#pricing.kp-pricing",
+      "tag": "section",
+      "top": 7175,
+      "height": 2744,
+      "words": 135,
+      "media": 0,
+      "middle": 0,
+      "heading": {
+       "text": "Pricing",
+       "size": 36,
+       "tag": "h2"
+      },
+      "left": 20,
+      "right": 20,
+      "textLeft": 20,
+      "textRight": 20,
+      "fullBleed": false,
+      "footer": false,
+      "hero": false,
+      "continues": true,
+      "pinned": false
+     },
+     {
+      "sel": "section#about.kp-about",
+      "tag": "section",
+      "top": 9918,
+      "height": 1139,
+      "words": 68,
+      "media": 0,
+      "middle": 0,
+      "heading": {
+       "text": "Made by an institute",
+       "size": 36,
+       "tag": "h2"
+      },
+      "left": 20,
+      "right": 21,
+      "textLeft": 20,
+      "textRight": 21,
+      "fullBleed": false,
+      "footer": false,
+      "hero": false,
+      "continues": true,
+      "pinned": false
+     },
+     {
+      "sel": "section#faq.kp-faq",
+      "tag": "section",
+      "top": 11057,
+      "height": 2185,
+      "words": 1,
+      "media": 0,
+      "middle": 0,
+      "heading": {
+       "text": "Questions",
+       "size": 36,
+       "tag": "h2"
+      },
+      "left": 20,
+      "right": 187,
+      "textLeft": 20,
+      "textRight": 187,
+      "fullBleed": false,
+      "footer": false,
+      "hero": false,
+      "continues": true,
+      "pinned": false
+     },
+     {
+      "sel": "section#contact.kp-contact",
+      "tag": "section",
+      "top": 13243,
+      "height": 1343,
+      "words": 0,
+      "media": 0,
+      "middle": 0,
+      "heading": null,
+      "left": null,
+      "right": null,
+      "textLeft": null,
+      "textRight": null,
+      "fullBleed": false,
+      "footer": false,
+      "hero": false,
+      "continues": true,
+      "pinned": false
+     },
+     {
+      "sel": "footer.kp-footer",
+      "tag": "footer",
+      "top": 14586,
+      "height": 790,
+      "words": 63,
+      "media": 0,
+      "middle": 0,
+      "heading": null,
+      "left": 20,
+      "right": 20,
+      "textLeft": 20,
+      "textRight": 54,
+      "fullBleed": false,
+      "footer": true,
+      "hero": false,
+      "continues": false,
+      "pinned": false
+     }
+    ],
+    "gaps": [
+     {
+      "top": 9768,
+      "height": 256
+     },
+     {
+      "top": 10476,
+      "height": 688
+     },
+     {
+      "top": 11212,
+      "height": 3412
+     }
+    ],
+    "h1s": [
+     {
+      "text": "Run your institute.",
+      "size": 59,
+      "top": 97,
+      "firstScreen": true
+     }
+    ],
+    "edgeText": [],
+    "edges": [
+     {
+      "x": 20,
+      "n": 23
+     }
+    ],
+    "leftBlocks": 23,
+    "bodySize": 17,
+    "stage": false,
+    "explains": true,
+    "slivers": [],
+    "voidShare": 0,
+    "voidBox": null
+   },
+   "app": null,
+   "consoleErrors": []
+  }
+ ],
+ "findings": [
+  {
+   "level": "WARN",
+   "id": "no-footage",
+   "width": 1440,
+   "message": "No video anywhere on the page.",
+   "fix": "Look for one honest clip with scripts/assets.mjs --video (the place, the material, the process) and use it as a muted loop with a poster frame. Defend its absence only if no clip fits the subject."
+  },
+  {
+   "level": "FAIL",
+   "id": "blank-gap",
+   "width": 768,
+   "message": "1 stretch(es) of the page hold nothing at all: 1452px at 12344px (the screen is 1024px tall).",
+   "fix": "Close the gap: a section gap is 120–240px on desktop and 72–112px on a phone. Look for a min-height: 100vh on a short section, an empty grid row, a hidden element still holding its space, or a reveal that never fired. A deliberate rest is a placed picture or colour field, not nothing.",
+   "alsoAt": [
+    390
+   ]
+  }
+ ],
+ "images": [
+  {
+   "viewport": "desktop",
+   "width": 1440,
+   "fold": "C:\\Users\\Latitude\\Desktop\\kinipractices\\frontend\\.taste-skill\\inspect\\desktop-fold.jpg",
+   "pages": [
+    "C:\\Users\\Latitude\\Desktop\\kinipractices\\frontend\\.taste-skill\\inspect\\desktop-page-01.jpg",
+    "C:\\Users\\Latitude\\Desktop\\kinipractices\\frontend\\.taste-skill\\inspect\\desktop-page-02.jpg",
+    "C:\\Users\\Latitude\\Desktop\\kinipractices\\frontend\\.taste-skill\\inspect\\desktop-page-03.jpg"
+   ],
+   "film": []
+  },
+  {
+   "viewport": "tablet",
+   "width": 768,
+   "fold": "C:\\Users\\Latitude\\Desktop\\kinipractices\\frontend\\.taste-skill\\inspect\\tablet-fold.jpg",
+   "pages": [
+    "C:\\Users\\Latitude\\Desktop\\kinipractices\\frontend\\.taste-skill\\inspect\\tablet-page-01.jpg",
+    "C:\\Users\\Latitude\\Desktop\\kinipractices\\frontend\\.taste-skill\\inspect\\tablet-page-02.jpg"
+   ],
+   "film": []
+  },
+  {
+   "viewport": "mobile",
+   "width": 390,
+   "fold": "C:\\Users\\Latitude\\Desktop\\kinipractices\\frontend\\.taste-skill\\inspect\\mobile-fold.jpg",
+   "pages": [
+    "C:\\Users\\Latitude\\Desktop\\kinipractices\\frontend\\.taste-skill\\inspect\\mobile-page-01.jpg",
+    "C:\\Users\\Latitude\\Desktop\\kinipractices\\frontend\\.taste-skill\\inspect\\mobile-page-02.jpg"
+   ],
+   "film": []
+  }
+ ]
+}

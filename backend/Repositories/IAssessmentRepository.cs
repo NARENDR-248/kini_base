@@ -6,6 +6,9 @@ namespace TalentSphereAPI.Repositories.Interfaces
     {
         Task<List<Assessment>> GetAllAsync();
 
+        /// <summary>Per assessment: students who submitted at least once, and students who passed at least once.</summary>
+        Task<Dictionary<int, (int Attempted, int Passed)>> GetAttemptStatsAsync(IReadOnlyCollection<int> assessmentIds);
+
         Task<Assessment?> GetByIdAsync(
             int assessmentId);
 

@@ -88,8 +88,9 @@ it('edits using the existing exact attendance DTO and refreshes history', async 
   fireEvent.click(screen.getAllByRole('button', { name: 'Edit', exact: true })[0])
   await screen.findByRole('heading', { name: 'Edit Attendance' })
   fireEvent.change(screen.getByRole('textbox', { name: 'Status' }), { target: { value: 'Absent' } })
+  fireEvent.change(screen.getByLabelText(/^Reason/), { target: { value: 'Biometric missed' } })
   fireEvent.click(screen.getByRole('button', { name: 'Save' }))
-  await waitFor(() => expect(apiClient.request).toHaveBeenCalledWith(expect.objectContaining({ url: '/api/hr/attendance/1', method: 'PUT', data: { status: 'Absent', checkIn: '08:31 AM', checkOut: null } })))
+  await waitFor(() => expect(apiClient.request).toHaveBeenCalledWith(expect.objectContaining({ url: '/api/hr/attendance/1', method: 'PUT', data: { status: 'Absent', checkIn: '08:31 AM', checkOut: null, reason: 'Biometric missed' } })))
   await waitFor(() => expect(apiClient.request.mock.calls.filter(([request]) => request.url === '/api/hr/attendance')).toHaveLength(2))
 })
 it('handles empty attendance and missing profile data without invented rows', async () => {

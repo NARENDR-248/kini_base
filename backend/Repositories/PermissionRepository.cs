@@ -376,50 +376,91 @@ private static bool IsEmployeeRole(
         }
 
 
+        /// <summary>
+        /// Effective permissions for an employee, resolved exactly like PermissionAuthorizationHandler:
+        /// the employee's own row, else the institute's row for the employee's role, else the global role default,
+        /// else no access. Before, modules without an employee row came back all-false, so the frontend refused
+        /// pages the backend allows by role default. Source says where each value came from.
+        /// </summary>
         public async Task<List<EmployeePermissionDto>> GetEmployeePermissionsAsync(
     int employeeId,
     int organizationId)
         {
-            // Make sure the employee belongs to the organization.
-            var employeeExists = await _context.Employees
-                .AnyAsync(e =>
-                    e.EmployeeId == employeeId &&
-                    e.OrganizationId == organizationId &&
-                    !e.IsDeleted);
-
-            if (!employeeExists)
-            {
-                return new List<EmployeePermissionDto>();
-            }
-
             var permissions = await _context.Permissions
+                .AsNoTracking()
                 .Where(p => p.IsActive)
                 .OrderBy(p => p.PermissionId)
                 .ToListAsync();
 
-            var employeePermissions = await _context.EmployeePermissions
-                .Where(ep =>
-                    ep.EmployeeId == employeeId) 
+            return await ResolveEffectiveAsync(employeeId, organizationId, permissions) ?? new List<EmployeePermissionDto>();
+        }
+
+        private async Task<List<EmployeePermissionDto>?> ResolveEffectiveAsync(
+            int employeeId, int organizationId, List<Permission> permissions)
+        {
+            // Make sure the employee belongs to the organization.
+            var employee = await _context.Employees
+                .AsNoTracking()
+                .Where(e =>
+                    e.EmployeeId == employeeId &&
+                    e.OrganizationId == organizationId &&
+                    !e.IsDeleted)
+                .Select(e => new { e.EmployeeId, Role = e.User != null ? (UserRole?)e.User.Role : null })
+                .FirstOrDefaultAsync();
+
+            if (employee == null)
+            {
+                return null;
+            }
+
+            var ids = permissions.Select(p => p.PermissionId).ToList();
+
+            var employeeRows = await _context.EmployeePermissions
+                .AsNoTracking()
+                .Where(ep => ep.EmployeeId == employeeId && ids.Contains(ep.PermissionId))
                 .ToListAsync();
+
+            var roleRows = employee.Role == null
+                ? new List<RolePermission>()
+                : await _context.RolePermissions
+                    .AsNoTracking()
+                    .Where(rp =>
+                        rp.Role == employee.Role.Value &&
+                        ids.Contains(rp.PermissionId) &&
+                        (rp.OrganizationId == organizationId || rp.OrganizationId == null))
+                    .ToListAsync();
 
             return permissions.Select(permission =>
             {
-                var employeePermission = employeePermissions
-                    .FirstOrDefault(ep =>
-                        ep.PermissionId == permission.PermissionId);
-
-                return new EmployeePermissionDto
+                var dto = new EmployeePermissionDto
                 {
                     EmployeeId = employeeId,
                     PermissionId = permission.PermissionId,
                     Module = permission.Module,
-
-                    CanView = employeePermission?.CanView ?? false,
-                    CanAdd = employeePermission?.CanAdd ?? false,
-                    CanEdit = employeePermission?.CanEdit ?? false,
-                    CanDelete = employeePermission?.CanDelete ?? false,
-                    CanAccess = employeePermission?.CanAccess ?? false
+                    Source = EmployeePermissionSources.None
                 };
+
+                var own = employeeRows.FirstOrDefault(ep => ep.PermissionId == permission.PermissionId);
+                if (own != null)
+                {
+                    (dto.CanView, dto.CanAdd, dto.CanEdit, dto.CanDelete, dto.CanAccess) =
+                        (own.CanView, own.CanAdd, own.CanEdit, own.CanDelete, own.CanAccess);
+                    dto.Source = EmployeePermissionSources.Employee;
+                    return dto;
+                }
+
+                var role = roleRows.FirstOrDefault(rp => rp.PermissionId == permission.PermissionId && rp.OrganizationId == organizationId)
+                    ?? roleRows.FirstOrDefault(rp => rp.PermissionId == permission.PermissionId && rp.OrganizationId == null);
+                if (role != null)
+                {
+                    (dto.CanView, dto.CanAdd, dto.CanEdit, dto.CanDelete, dto.CanAccess) =
+                        (role.CanView, role.CanAdd, role.CanEdit, role.CanDelete, role.CanAccess);
+                    dto.Source = role.OrganizationId == null
+                        ? EmployeePermissionSources.RoleDefault
+                        : EmployeePermissionSources.InstituteRole;
+                }
+
+                return dto;
             }).ToList();
         }
         public async Task<bool> UpdateEmployeePermissionsAsync(
@@ -509,18 +550,8 @@ private static bool IsEmployeeRole(
     int permissionId,
     int organizationId)
         {
-            var employeeExists = await _context.Employees
-                .AnyAsync(e =>
-                    e.EmployeeId == employeeId &&
-                    e.OrganizationId == organizationId &&
-                    !e.IsDeleted);
-
-            if (!employeeExists)
-            {
-                return null;
-            }
-
             var permission = await _context.Permissions
+                .AsNoTracking()
                 .FirstOrDefaultAsync(p =>
                     p.PermissionId == permissionId &&
                     p.IsActive);
@@ -530,38 +561,8 @@ private static bool IsEmployeeRole(
                 return null;
             }
 
-            var employeePermission = await _context.EmployeePermissions
-                .FirstOrDefaultAsync(ep =>
-                    ep.EmployeeId == employeeId &&
-                    ep.PermissionId == permissionId);
-
-            if (employeePermission == null)
-            {
-                return new EmployeePermissionDto
-                {
-                    EmployeeId = employeeId,
-                    PermissionId = permissionId,
-                    Module = permission.Module,
-                    CanView = false,
-                    CanAdd = false,
-                    CanEdit = false,
-                    CanDelete = false,
-                    CanAccess = false
-                };
-            }
-
-            return new EmployeePermissionDto
-            {
-                EmployeeId = employeeId,
-                PermissionId = permissionId,
-                Module = permission.Module,
-
-                CanView = employeePermission.CanView,
-                CanAdd = employeePermission.CanAdd,
-                CanEdit = employeePermission.CanEdit,
-                CanDelete = employeePermission.CanDelete,
-                CanAccess = employeePermission.CanAccess
-            };
+            var rows = await ResolveEffectiveAsync(employeeId, organizationId, new List<Permission> { permission });
+            return rows?.FirstOrDefault();
         }
     }
 }

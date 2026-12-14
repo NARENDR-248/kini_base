@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-import { Navigate, Link, useNavigate } from "react-router-dom";
+import { Navigate, Link, useNavigate, useSearchParams } from "react-router-dom";
 import { motion } from "framer-motion";
-import { ArrowRight, Building2, Eye, EyeOff, Lock, Mail, Moon, ShieldCheck, Sun, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Building2, Clock, Copy, Eye, EyeOff, KeyRound, Lock, Mail, Moon, ShieldCheck, Smartphone, Sun, X } from "lucide-react";
 import AuthHero from "@features/auth/components/AuthHero";
 import HeroBackground from "@features/auth/components/HeroBackground";
 import GrainOverlay from "@features/auth/components/GrainOverlay";
@@ -10,15 +10,81 @@ import { useThemeContext } from "@shared/context/ThemeContext";
 import { useSuperAdminLogin } from "../hooks/useSuperAdminLogin";
 import { useAuth } from "@shared/hooks/useAuth";
 import { ROUTES } from "@shared/constants/routeConstants";
-import ForgotPasswordLink from "@features/auth/components/ForgotPasswordLink";
+import SuperAdminPasswordRecovery from "../components/SuperAdminPasswordRecovery";
+
+const SESSION_NOTICES = {
+  expired: { title: "Your session has ended", text: "For security, Super Admin sign-ins expire after a while. Sign in again to continue." },
+  inactive: { title: "Your account is deactivated", text: "Your platform account was deactivated. Ask a Super Admin to activate it." },
+};
+
+const inputClass = "h-[52px] w-full rounded-xl border border-slate-300 bg-white px-4 text-center font-mono text-xl font-bold tracking-[.5em] text-slate-950 shadow-sm outline-none transition hover:border-slate-400 focus:border-blue-600 focus:ring-4 focus:ring-blue-100 dark:border-slate-700 dark:bg-slate-950 dark:text-white dark:focus:ring-blue-500/20";
+
+/** The authenticator-code step, and on first sign-in the authenticator setup above it. */
+function TwoStepPanel({ step, setup, isLoading, onSubmit, onBack }) {
+  const [code, setCode] = useState("");
+  const ready = code.length === 6;
+  const copyKey = () => navigator.clipboard?.writeText(setup?.secretKey || "").then(() => {}, () => {});
+  const groupedKey = (setup?.secretKey || "").replace(/(.{4})/g, "$1 ").trim();
+
+  return (
+    <form onSubmit={(event) => { event.preventDefault(); if (ready && !isLoading) onSubmit(code); }} className="space-y-4">
+      {step === "setup" ? (
+        <div className="space-y-3 rounded-2xl border border-blue-200 bg-blue-50/60 p-4 text-sm text-slate-700 dark:border-blue-500/30 dark:bg-blue-500/10 dark:text-slate-200">
+          <p className="flex items-center gap-2 font-bold text-slate-900 dark:text-white"><Smartphone size={16} /> Set up two-step sign-in</p>
+          <ol className="list-decimal space-y-1.5 pl-5 text-xs leading-5">
+            <li>Open an authenticator app (Google Authenticator, Microsoft Authenticator or Authy).</li>
+            <li>Add an account and choose <span className="font-semibold">Enter a setup key</span>, or on this phone <a href={setup?.otpAuthUri} className="font-semibold text-blue-600 underline dark:text-cyan-400">open it in the app</a>.</li>
+            <li>Enter the 6-digit code the app shows.</li>
+          </ol>
+          <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white p-2.5 dark:border-slate-700 dark:bg-slate-950">
+            <KeyRound size={16} className="shrink-0 text-slate-500" />
+            <code className="min-w-0 flex-1 break-all font-mono text-xs font-semibold text-slate-900 dark:text-white" aria-label="Setup key">{groupedKey}</code>
+            <button type="button" onClick={copyKey} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 dark:hover:bg-slate-800" aria-label="Copy setup key"><Copy size={15} /></button>
+          </div>
+          <p className="text-[11px] leading-4 text-slate-500 dark:text-slate-400">Keep this key private. Anyone with it can create your sign-in codes.</p>
+        </div>
+      ) : (
+        <p className="text-sm font-medium text-slate-600 dark:text-slate-300">Enter the 6-digit code from your authenticator app.</p>
+      )}
+
+      <div>
+        <label htmlFor="super-admin-code" className="mb-2 block text-xs font-semibold tracking-wide text-slate-700 dark:text-slate-200">Authentication code</label>
+        <input
+          id="super-admin-code"
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          autoFocus
+          maxLength={6}
+          value={code}
+          onChange={(event) => setCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
+          className={inputClass}
+          placeholder="000000"
+        />
+      </div>
+
+      <button type="submit" disabled={!ready || isLoading} className="flex h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#0f55f7] to-[#06b6a8] px-4 text-sm font-bold text-white shadow-[0_10px_24px_rgba(15,85,247,.25)] transition hover:-translate-y-0.5 hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50">
+        {isLoading ? <><span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />Checking...</> : <>{step === "setup" ? "Turn on and sign in" : "Verify and sign in"}<ArrowRight size={16} /></>}
+      </button>
+
+      <button type="button" onClick={onBack} className="flex w-full items-center justify-center gap-1.5 text-sm font-semibold text-slate-500 transition hover:text-slate-800 dark:text-slate-400 dark:hover:text-white">
+        <ArrowLeft size={15} /> Use a different account
+      </button>
+    </form>
+  );
+}
 
 const SuperAdminLogin = () => {
   const navigate = useNavigate();
   const { isDark, toggle: toggleTheme } = useThemeContext();
   const { isAuthenticated, role } = useAuth();
-  const { login, resetState, isLoading, errorMessage } = useSuperAdminLogin();
+  const { login, submitCode, startOver, resetState, step, setup, isLoading, errorMessage } = useSuperAdminLogin();
   const [showPassword, setShowPassword] = useState(false);
+  // Super Admin accounts recover here, never through the general user reset.
+  const [recovering, setRecovering] = useState(false);
   const [form, setForm] = useState({ email: "", password: "", rememberMe: false });
+  // Set by the API client when a signed-in session is refused (?session=expired|inactive).
+  const [searchParams] = useSearchParams();
+  const sessionNotice = SESSION_NOTICES[searchParams.get("session")];
 
   useEffect(() => resetState(), [resetState]);
 
@@ -56,8 +122,8 @@ const SuperAdminLogin = () => {
             <header className="mb-5">
               <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 to-indigo-700 text-white shadow-lg shadow-blue-600/20"><ShieldCheck size={22} /></div>
               <p className="text-[11px] font-extrabold uppercase tracking-[.2em] text-blue-600 dark:text-cyan-400">Secure Super Admin Portal</p>
-              <h1 className="mt-1.5 text-3xl font-extrabold tracking-[-.04em] text-slate-950 dark:text-white">Welcome Back! <span className="inline-block origin-bottom animate-bounce">👋</span></h1>
-              <p className="mt-2 text-sm font-medium text-slate-600 dark:text-slate-300">Sign in to manage the complete platform</p>
+              <h1 className="mt-1.5 text-3xl font-extrabold tracking-[-.04em] text-slate-950 dark:text-white">{recovering ? "Account recovery" : step === "credentials" ? <>Welcome Back! <span className="inline-block origin-bottom animate-bounce">👋</span></> : "Two-step sign-in"}</h1>
+              <p className="mt-2 text-sm font-medium text-slate-600 dark:text-slate-300">{recovering ? "Reset your Super Admin password with a code sent to your email" : step === "credentials" ? "Sign in to manage the complete platform" : "One more step to protect the platform"}</p>
             </header>
 
             {errorMessage && (
@@ -67,6 +133,18 @@ const SuperAdminLogin = () => {
               </div>
             )}
 
+            {sessionNotice && !errorMessage && !recovering && step === "credentials" && (
+              <div role="status" className="mb-4 flex items-start gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+                <Clock className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+                <div><p className="text-sm font-bold">{sessionNotice.title}</p><p className="mt-1 text-xs font-medium leading-5">{sessionNotice.text}</p></div>
+              </div>
+            )}
+
+            {recovering ? (
+              <SuperAdminPasswordRecovery onBackToSignIn={() => setRecovering(false)} />
+            ) : step !== "credentials" ? (
+              <TwoStepPanel key={step} step={step} setup={setup} isLoading={isLoading} onSubmit={submitCode} onBack={startOver} />
+            ) : (
             <form onSubmit={submit} className="space-y-4">
               <div>
                 <label htmlFor="super-admin-email" className="mb-2 block text-xs font-semibold tracking-wide text-slate-700 dark:text-slate-200">Email Address</label>
@@ -79,7 +157,7 @@ const SuperAdminLogin = () => {
               <div>
                 <div className="mb-2 flex items-center justify-between">
                   <label htmlFor="super-admin-password" className="block text-xs font-semibold tracking-wide text-slate-700 dark:text-slate-200">Password</label>
-                  <ForgotPasswordLink className="rounded text-sm font-semibold text-blue-600 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-cyan-400" />
+                  <button type="button" onClick={() => { resetState(); setRecovering(true); }} className="rounded text-sm font-semibold text-blue-600 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-cyan-400">Forgot Password?</button>
                 </div>
                 <div className="relative">
                   <Lock className="absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-500" />
@@ -94,6 +172,7 @@ const SuperAdminLogin = () => {
                 {isLoading ? <><span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />Signing in...</> : <>Sign in<ArrowRight size={16} /></>}
               </button>
             </form>
+            )}
 
             <div className="relative my-5"><div className="absolute inset-0 flex items-center"><div className="w-full border-t border-slate-100 dark:border-slate-800" /></div><div className="relative flex justify-center"><span className="bg-white px-3 text-[10px] font-bold uppercase tracking-widest text-slate-400 dark:bg-slate-900">Other portals</span></div></div>
 

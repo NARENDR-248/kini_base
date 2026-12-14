@@ -1,0 +1,25 @@
+[
+ {
+  "file": "photos/university-library.jpg",
+  "title": "University Library Building Pantnagar",
+  "creator": "Fromshahar",
+  "license": "CC BY-SA 3.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/",
+  "page": "https://commons.wikimedia.org/w/index.php?curid=38198060",
+  "credit": "\"University Library Building Pantnagar\" by Fromshahar, CC BY-SA 3.0, via Wikimedia Commons"
+ },
+ {
+  "file": "photos/library-reading-hall.jpg",
+  "title": "Library reading hall",
+  "creator": "Deepak Singhanwal",
+  "license": "CC BY-SA 4.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+  "page": "https://commons.wikimedia.org/w/index.php?curid=84098044",
+  "credit": "\"Library reading hall\" by Deepak Singhanwal, CC BY-SA 4.0, via Wikimedia Commons"
+ },
+ {
+  "file": "/platform/college-classroom.jpg",
+  "credit": "Classroom by Billjones94, CC BY-SA 4.0, via Wikimedia Commons",
+  "page": "https://commons.wikimedia.org/w/index.php?curid=122479799"
+ }
+]

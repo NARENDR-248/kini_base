@@ -566,11 +566,7 @@ x.OrganizationId == organizationId &&
                         EndDate =
                             b.EndDate,
 
-                        StudentCount =
-                            _context.Students.Count(s =>
-                                s.BatchId == b.BatchId &&
-                                s.OrganizationId == organizationId &&
-                                !s.IsDeleted),
+                        StudentCount = 0, // set below from BatchStudentCounts
 
                         Capacity =
                             b.Capacity
@@ -580,6 +576,15 @@ x.OrganizationId == organizationId &&
             // --------------------------------------------------------
             // 10. Return response
             // --------------------------------------------------------
+
+            // The roster's definition of a batch's students (see BatchStudentCounts): the card count
+            // matches the Students tab, and the total counts each student once across all batches.
+            var studentCounts = await BatchStudentCounts.PerBatchAsync(
+                _context, organizationId, batches.Select(item => item.BatchId).ToList());
+            foreach (var item in batches)
+                item.StudentCount = studentCounts[item.BatchId];
+            var totalStudents = await BatchStudentCounts.AcrossBatchesAsync(
+                _context, organizationId, query.Select(item => item.BatchId));
 
             return new MentorBatchesResponseDto
             {
@@ -595,6 +600,9 @@ x.OrganizationId == organizationId &&
 
                 TotalRecords =
                     totalRecords,
+
+                TotalStudents =
+                    totalStudents,
 
                 Page =
                     page,
@@ -754,6 +762,7 @@ x.OrganizationId == organizationId &&
 
                 Modules =
                     course.Modules
+                        .Where(m => !m.IsArchived)
                         .OrderBy(m => m.ModuleNumber)
                         .Select(m =>
                             new CourseModuleDto
@@ -773,6 +782,7 @@ x.OrganizationId == organizationId &&
 
                                 Topics =
                                     m.Topics
+                                        .Where(t => !t.IsArchived)
                                         .OrderBy(t =>
                                             t.TopicNumber)
                                         .Select(t =>

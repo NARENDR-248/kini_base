@@ -117,18 +117,26 @@ describe("Schedule Live Class form — Module field", () => {
   );
   const moduleSelect = () => screen.getByText("Module *").closest("label").querySelector("select");
 
-  it("sits between Course and Batch and is disabled until a course is selected", () => {
+  it("follows Course, Batch and Class type, and is disabled until a course and batch are selected", () => {
     renderForm();
     const labels = Array.from(document.querySelectorAll("label > span")).map((span) => span.textContent);
-    expect(labels.indexOf("Module *")).toBe(labels.indexOf("Course *") + 1);
-    expect(labels.indexOf("Batch *")).toBe(labels.indexOf("Module *") + 1);
+    expect(labels.indexOf("Batch *")).toBe(labels.indexOf("Course *") + 1);
+    expect(labels.indexOf("Class type *")).toBe(labels.indexOf("Batch *") + 1);
+    expect(labels.indexOf("Module *")).toBe(labels.indexOf("Class type *") + 1);
+    expect(labels.indexOf("Topic")).toBe(labels.indexOf("Module *") + 1);
     expect(moduleSelect().disabled).toBe(true);
     expect(moduleSelect().options[0].textContent).toBe("Select a course first");
   });
 
+  it("asks for a batch once a course is chosen, because modules come from the batch's approved syllabus", () => {
+    renderForm({ selectedCourseId: "8" });
+    expect(moduleSelect().disabled).toBe(true);
+    expect(moduleSelect().options[0].textContent).toBe("Select a batch first");
+  });
+
   it("lists the course's syllabus modules and reports the chosen moduleId", () => {
     const onModuleChange = vi.fn();
-    renderForm({ selectedCourseId: "8", moduleStatus: "ready", moduleOptions: toSyllabusModuleOptions(COURSE_A), onModuleChange });
+    renderForm({ selectedCourseId: "8", selectedBatchId: "10", moduleStatus: "ready", moduleOptions: toSyllabusModuleOptions(COURSE_A), onModuleChange });
     expect(moduleSelect().disabled).toBe(false);
     expect(Array.from(moduleSelect().options).map((option) => option.textContent)).toEqual([
       "Select module",
@@ -140,11 +148,11 @@ describe("Schedule Live Class form — Module field", () => {
     expect(onModuleChange).toHaveBeenCalledWith("802");
   });
 
-  it("shows the no-syllabus state without any options", () => {
-    renderForm({ selectedCourseId: "10", moduleStatus: "ready", moduleOptions: [] });
+  it("shows the server's reason when no module can be scheduled for the batch", () => {
+    renderForm({ selectedCourseId: "10", selectedBatchId: "10", moduleStatus: "ready", moduleOptions: [], moduleEmptyReason: "This batch has no approved syllabus version yet." });
     expect(moduleSelect().disabled).toBe(true);
-    expect(Array.from(moduleSelect().options).map((option) => option.textContent)).toEqual(["No syllabus modules available"]);
-    expect(screen.getByText("No syllabus modules are available for this course.")).toBeTruthy();
+    expect(Array.from(moduleSelect().options)).toHaveLength(1);
+    expect(screen.getByText("This batch has no approved syllabus version yet.")).toBeTruthy();
   });
 });
 

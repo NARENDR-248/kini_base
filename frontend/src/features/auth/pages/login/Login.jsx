@@ -9,6 +9,7 @@ import { normalizeRole, ROLES, ROLE_DASHBOARD_ROUTES } from "@shared/constants/r
 import { authService, decodeJwtPayload } from "@shared/services/authService";
 import { requestGoogleCredential, decodeGoogleCredential } from "@shared/services/googleIdentity";
 import { clearAuthentication } from "@shared/services/apiClient";
+import { SESSION_MESSAGES } from "@shared/services/studentSession";
 import { toApiRole } from "@shared/services/authApi";
 import getApiErrorMessage from "@/utils/getApiErrorMessage";
 import { toast } from "sonner";
@@ -49,6 +50,9 @@ export default function Login({
 } = {}) {
   const navigate = useNavigate();
   const location = useLocation();
+  // Phase 7I: why a student was signed out (?session=replaced|expired|ended|password-changed|account-closed).
+  const sessionReason = new URLSearchParams(location.search).get("session");
+  const sessionNotice = SESSION_MESSAGES[sessionReason] ? `${SESSION_MESSAGES[sessionReason].title}. ${SESSION_MESSAGES[sessionReason].text}` : "";
   const { isDark, toggle: toggleTheme } = useThemeContext();
   const { login } = useAuth();
   const [errorMessage, setErrorMessage] = useState("");
@@ -587,7 +591,7 @@ export default function Login({
               : undefined}
             checkoutLogin={Boolean(location.state?.enrollmentReturnTo)}
             initialEmail={location.state?.registeredEmail || ""}
-            infoMessage={infoMessage || (location.state?.organizationRegistered
+            infoMessage={infoMessage || sessionNotice || (location.state?.organizationRegistered
               ? "Organization registered successfully. Sign in with the email and password you created."
               : location.state?.enrollmentReturnTo
                 ? "Sign in with your student account to return to checkout. Your enrollment is not complete until payment is verified."

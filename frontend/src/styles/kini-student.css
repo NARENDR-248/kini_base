@@ -120,6 +120,12 @@ html body [data-dashboard-role="student"] main h1 {
   font-size: calc(1.375rem * var(--ui-display)) !important;
 }
 
+/* Headings on a deliberately dark hero surface stay light (opt-in with data-surface="dark"). */
+html body [data-dashboard-role="student"] main [data-surface="dark"] :is(h1, h2, h3) {
+  color: #fff !important;
+  -webkit-text-fill-color: #fff !important;
+}
+
 /* ── Shared PageHeader (student role): compact, transparent ───── */
 html body [data-dashboard-role="student"] [data-ui="student-page-header"] {
   background: transparent !important;

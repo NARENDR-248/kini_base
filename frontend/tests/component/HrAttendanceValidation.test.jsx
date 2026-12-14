@@ -22,14 +22,26 @@ it('allows retry after supplying the missing check-out time', async () => {
   const save = mount({ status: 'Present', checkIn: '09:00 AM', checkOut: '' })
   fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }))
   fireEvent.change(screen.getByLabelText('Check Out'), { target: { value: '06:00 PM' } })
+  fireEvent.change(screen.getByLabelText(/^Reason/), { target: { value: 'Biometric missed' } })
   fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }))
-  await waitFor(() => expect(save).toHaveBeenCalledWith({ status: 'Present', checkIn: '09:00 AM', checkOut: '06:00 PM' }))
+  await waitFor(() => expect(save).toHaveBeenCalledWith({ status: 'Present', checkIn: '09:00 AM', checkOut: '06:00 PM', reason: 'Biometric missed' }))
 })
 
 it('allows Pending without a check-out time', async () => {
   const save = mount({ status: 'PENDING', checkIn: '09:00 AM' })
+  fireEvent.change(screen.getByLabelText(/^Reason/), { target: { value: 'Biometric missed' } })
   fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }))
-  await waitFor(() => expect(save).toHaveBeenCalledWith({ status: 'PENDING', checkIn: '09:00 AM', checkOut: null }))
+  await waitFor(() => expect(save).toHaveBeenCalledWith({ status: 'PENDING', checkIn: '09:00 AM', checkOut: null, reason: 'Biometric missed' }))
+})
+
+it('requires a reason of at least 3 characters before saving an attendance change', () => {
+  const save = mount({ status: 'PENDING', checkIn: '09:00 AM' })
+  fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }))
+  expect(screen.getByRole('alert')).toHaveTextContent('Reason: this field is required.')
+  fireEvent.change(screen.getByLabelText(/^Reason/), { target: { value: ' ok ' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }))
+  expect(screen.getByRole('alert')).toHaveTextContent('Reason: enter at least 3 characters.')
+  expect(save).not.toHaveBeenCalled()
 })
 
 it('also blocks marking attendance as Present without check-out', () => {
@@ -45,6 +57,7 @@ it('offers employee IDs and names in an attendance dropdown', async () => {
   const select = screen.getByRole('combobox', { name: 'Employee ID' })
   expect(screen.getByRole('option', { name: '42 - Mahesh Mahi' })).toBeInTheDocument()
   fireEvent.change(select, { target: { value: '42' } })
+  fireEvent.change(screen.getByLabelText(/^Reason/), { target: { value: 'Biometric missed' } })
   fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }))
-  await waitFor(() => expect(save).toHaveBeenCalledWith(expect.objectContaining({ employeeId: '42' })))
+  await waitFor(() => expect(save).toHaveBeenCalledWith(expect.objectContaining({ employeeId: '42', reason: 'Biometric missed' })))
 })

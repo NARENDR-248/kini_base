@@ -82,6 +82,9 @@ export const DEFAULT_LIVE_CLASS_FORM = {
   // Syllabus module (GET .../courses/{courseId}/syllabus → modules[].moduleId),
   // sent as the required numeric moduleId of the live class.
   moduleId: '',
+  // Regular (delivers the syllabus) or Revision; topic is optional.
+  classType: 'Regular',
+  topicId: '',
   batchId: '',
   mentorId: '',
   platform: '',
@@ -413,6 +416,8 @@ export default function useLiveClasses() {
         // Preselected when the class record carries its module; the page
         // clears it if it isn't in the course's syllabus.
         moduleId: toModuleId(record.moduleId) ? String(record.moduleId) : '',
+        classType: record.classType === 'Revision' ? 'Revision' : 'Regular',
+        topicId: record.topicId ? String(record.topicId) : '',
         batchId: record.batchId || '',
         mentorId: record.mentorId || '',
         meetingPlatformId: getMeetingPlatformId(record),
@@ -446,6 +451,8 @@ export default function useLiveClasses() {
       description: normalized.description || '',
       courseId: normalized.courseId || '',
       moduleId: '',
+      classType: 'Regular',
+      topicId: '',
       batchId: normalized.batchId || '',
       mentorId: normalized.mentorId || '',
       meetingPlatformId: getMeetingPlatformId(normalized),
@@ -606,6 +613,8 @@ export default function useLiveClasses() {
         courseId: formValues.courseId ? Number(formValues.courseId) : undefined,
         batchId: formValues.batchId ? Number(formValues.batchId) : undefined,
         moduleId: toModuleId(formValues.moduleId),
+        classType: formValues.classType === 'Revision' ? 'Revision' : 'Regular',
+        topicId: formValues.topicId ? Number(formValues.topicId) : undefined,
         mentorId: formValues.mentorId ? Number(formValues.mentorId) : undefined,
         meetingPlatform: meetingPlatformLabel,
         meetingPlatformId: formValues.meetingPlatformId ? Number(formValues.meetingPlatformId) : undefined,

@@ -36,6 +36,16 @@ public class Mentor : BaseEntity
 
     public DateTime CreatedDate { get; set; }
 
+    // Phase 6C.2: the institute's public website. Off until the institute switches it on; only the name,
+    // title and bio are ever shown (never email or phone).
+    public bool ShowOnWebsite { get; set; }
+
+    [System.ComponentModel.DataAnnotations.MaxLength(100)]
+    public string? PublicTitle { get; set; }
+
+    [System.ComponentModel.DataAnnotations.MaxLength(500)]
+    public string? PublicBio { get; set; }
+
     // ==========================================
     // Navigation Properties
     // ==========================================

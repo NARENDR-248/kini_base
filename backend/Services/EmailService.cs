@@ -1,5 +1,6 @@
 ﻿using MailKit.Net.Smtp;
 using MailKit.Security;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using MimeKit;
@@ -11,13 +12,29 @@ namespace TalentSphereAPI.Services
     {
         private readonly EmailSettings _settings;
         private readonly ILogger<EmailService> _logger;
+        private readonly bool _captureAllowed;
+
+        /// <summary>Environments in which EmailSettings:CaptureDirectory may suppress sending.</summary>
+        public static readonly IReadOnlySet<string> CaptureEnvironments =
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Development", "QA" };
 
         public EmailService(
             IOptions<EmailSettings> settings,
-            ILogger<EmailService> logger)
+            ILogger<EmailService> logger,
+            IHostEnvironment? environment = null)
         {
             _settings = settings.Value;
             _logger = logger;
+
+            // Capture can never suppress real mail outside Development/QA: anywhere else (or with no known
+            // environment) a configured CaptureDirectory is ignored and mail is sent normally.
+            _captureAllowed = IsCaptureAllowed(_settings.CaptureDirectory, environment?.EnvironmentName);
+            if (!string.IsNullOrWhiteSpace(_settings.CaptureDirectory) && !_captureAllowed)
+            {
+                _logger.LogWarning(
+                    "EmailSettings:CaptureDirectory is set but ignored in environment {Environment}; emails are sent normally.",
+                    environment?.EnvironmentName ?? "(unknown)");
+            }
 
             _logger.LogInformation(
                 "SMTP Server: {Server}",
@@ -38,6 +55,37 @@ namespace TalentSphereAPI.Services
             _logger.LogInformation(
                 "Password Length: {Length}",
                 _settings.Password?.Length);
+        }
+
+        // =========================================================
+        // QA CAPTURE (EmailSettings:CaptureDirectory)
+        // =========================================================
+
+        /// <summary>
+        /// Saves the message to the capture folder instead of sending it, when one is configured (QA only).
+        /// Only the recipient is logged, never the content.
+        /// </summary>
+        public static bool IsCaptureAllowed(string? captureDirectory, string? environmentName) =>
+            !string.IsNullOrWhiteSpace(captureDirectory) &&
+            environmentName != null &&
+            CaptureEnvironments.Contains(environmentName);
+
+        private async Task<bool> TryCaptureAsync(MimeMessage message)
+        {
+            if (!_captureAllowed)
+                return false;
+
+            var folder = Path.GetFullPath(_settings.CaptureDirectory);
+            Directory.CreateDirectory(folder);
+
+            var recipient = message.To.Mailboxes.FirstOrDefault()?.Address ?? "unknown";
+            var safe = string.Concat(recipient.Select(c => char.IsLetterOrDigit(c) || c is '.' or '-' or '_' ? c : '_'));
+            var path = Path.Combine(folder, $"{DateTime.UtcNow:yyyyMMdd-HHmmss-fff}-{safe}-{Guid.NewGuid():N}.eml");
+
+            await message.WriteToAsync(path);
+
+            _logger.LogInformation("Email captured locally (not sent) for {Email}", recipient);
+            return true;
         }
 
         // =========================================================
@@ -67,6 +115,9 @@ namespace TalentSphereAPI.Services
                 {
                     HtmlBody = body
                 }.ToMessageBody();
+
+                if (await TryCaptureAsync(email))
+                    return;
 
                 using var smtp = new SmtpClient();
 
@@ -453,6 +504,9 @@ namespace TalentSphereAPI.Services
                 attachment);
 
             message.Body = builder.ToMessageBody();
+
+            if (await TryCaptureAsync(message))
+                return;
 
             using var client = new SmtpClient();
 

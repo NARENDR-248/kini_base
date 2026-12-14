@@ -1,4 +1,6 @@
-﻿using TalentSphereAPI.DTOs.EmployeeAttendance;
+﻿using Microsoft.EntityFrameworkCore;
+using TalentSphereAPI.DTOs.EmployeeAttendance;
+using TalentSphereAPI.Services.Staff;
 using TalentSphereAPI.Enums;
 using TalentSphereAPI.Models;
 using TalentSphereAPI.Repositories.Interfaces;
@@ -14,13 +16,16 @@ namespace TalentSphereAPI.Services
         private readonly ITenantContext _tenantContext;
         private readonly DateTimeService _dateTimeService;
         private readonly INotificationService _notificationService;
+        private readonly TalentSphereAPI.Services.StaffAttendance.IStaffPunchGuard? _punchGuard;
         public EmployeeAttendanceService(
             IEmployeeAttendanceRepository repository,
             EmployeeIdentityService employeeIdentityService,
             ITenantContext tenantContext,
             DateTimeService dateTimeService,
-            INotificationService notificationService)
+            INotificationService notificationService,
+            TalentSphereAPI.Services.StaffAttendance.IStaffPunchGuard? punchGuard = null)
         {
+            _punchGuard = punchGuard;
             _repository = repository;
             _employeeIdentityService = employeeIdentityService;
             _tenantContext = tenantContext;
@@ -39,6 +44,12 @@ namespace TalentSphereAPI.Services
                 await _employeeIdentityService
                     .GetCurrentEmployeeAsync();
 
+            // HRMS Phase 0 (B4): resigned or deactivated staff cannot start attendance (the request guard
+            // normally stops them earlier; this keeps the rule even if that cache is stale).
+            if (StaffStatus.IsBlocked(employee.Status))
+                throw new UnauthorizedAccessException(StaffStatus.BlockedMessage);
+
+            // Server time only; nothing from the request decides the check-in time.
             var now = _dateTimeService.Now();
             var today = DateOnly.FromDateTime(now);
 
@@ -54,6 +65,11 @@ namespace TalentSphereAPI.Services
                     "Employee has already checked in today.");
             }
 
+            // HRMS Phase 1 (D8, D1): the institute's network and approved-device rules, and the shift in effect today.
+            // A refusal is a StaffAttendanceException (403 with a code); nothing is saved.
+            var punch = _punchGuard == null ? null
+                : await _punchGuard.CheckAsync(employee.OrganizationId, employee.EmployeeId, today, isCheckIn: true);
+
             EmployeeAttendance attendance;
 
             if (existing == null)
@@ -65,16 +81,40 @@ namespace TalentSphereAPI.Services
                     AttendanceDate = today,
                     CheckIn = now,
                     CheckOut = null,
-                    WorkingHours = 0
+                    WorkingHours = 0,
+                    ShiftId = punch?.ShiftId,
+                    CheckInDeviceId = punch?.StaffDeviceId,
+                    CheckInIp = punch?.IpAddress,
+                    // HRMS Phase 0 (B10): a self check-in is a present day (it used to stay "Pending" and
+                    // was missed by every present count). No shift rule decides "late" in this phase.
+                    Status = AttendanceDayStatus.Present
                 };
 
-                await _repository.AddAsync(attendance);
+                try
+                {
+                    await _repository.AddAsync(attendance);
+                }
+                catch (DbUpdateException)
+                {
+                    // HRMS Phase 0 (B12): two check-ins at the same moment (double click, two devices). The
+                    // unique (OrganizationId, EmployeeId, AttendanceDate) index rejects the second insert;
+                    // answer it like any repeated check-in instead of a server error.
+                    throw new InvalidOperationException(
+                        "Employee has already checked in today.");
+                }
             }
             else
             {
                 existing.CheckIn = now;
                 existing.CheckOut = null;
                 existing.WorkingHours = 0;
+                existing.ShiftId = punch?.ShiftId;
+                existing.CheckInDeviceId = punch?.StaffDeviceId;
+                existing.CheckInIp = punch?.IpAddress;
+                // A row HR created earlier without a check-in. Approved-leave rules belong to a later
+                // phase, so an ON_LEAVE mark is left as HR set it.
+                if (AttendanceDayStatus.Classify(existing.Status, null, null) != AttendanceDayKind.Leave)
+                    existing.Status = AttendanceDayStatus.Present;
 
                 attendance =
                     await _repository.UpdateAsync(existing);
@@ -128,7 +168,13 @@ namespace TalentSphereAPI.Services
                     "Check-out time cannot be before check-in time.");
             }
 
+            // HRMS Phase 1 (D8): the approved-device rule applies to check-out too (the network list does not).
+            var punch = _punchGuard == null ? null
+                : await _punchGuard.CheckAsync(employee.OrganizationId, employee.EmployeeId, today, isCheckIn: false);
+
             attendance.CheckOut = checkOut;
+            attendance.CheckOutDeviceId = punch?.StaffDeviceId;
+            attendance.CheckOutIp = punch?.IpAddress;
 
             var duration =
                 checkOut - attendance.CheckIn.Value;
@@ -214,32 +260,48 @@ namespace TalentSphereAPI.Services
                     toDate,
                     employeeId);
 
-            return data
-                .GroupBy(x => new
+            return BuildReport(data.Select(MapToDto));
+        }
+
+        /// <summary>
+        /// HRMS Phase 0 (B11): one report calculation for the organization report and "my report". Each row is
+        /// counted once by <see cref="AttendanceDayStatus.Classify"/>; incomplete days are kept apart and never
+        /// count as attended. No scheduled-day or payable-day rule is applied.
+        /// </summary>
+        public static List<EmployeeAttendanceReportDto> BuildReport(IEnumerable<AttendanceResponseDto> rows)
+        {
+            return rows
+                .GroupBy(x => new { x.EmployeeId, x.EmployeeName })
+                .Select(group =>
                 {
-                    x.EmployeeId,
-                    EmployeeName =
-                        $"{x.Employee.FirstName} {x.Employee.LastName}"
-                })
-                .Select(group => new EmployeeAttendanceReportDto
-                {
-                    EmployeeId = group.Key.EmployeeId,
+                    var kinds = group
+                        .Select(x => (Row: x, Kind: AttendanceDayStatus.Classify(x.Status, x.CheckIn, x.CheckOut)))
+                        .ToList();
+                    int Count(AttendanceDayKind k) => kinds.Count(x => x.Kind == k);
 
-                    EmployeeName = group.Key.EmployeeName,
+                    var completed = kinds
+                        .Where(x => x.Row.CheckIn.HasValue && x.Row.CheckOut.HasValue)
+                        .Select(x => x.Row.WorkingHours)
+                        .ToList();
 
-                    TotalWorkingDays = group.Count(),
+                    var present = Count(AttendanceDayKind.Present);
+                    var late = Count(AttendanceDayKind.Late);
 
-                    TotalWorkingHours =
-                        Math.Round(
-                            group.Sum(x => x.WorkingHours),
-                            2),
-
-                    AverageWorkingHours =
-                        group.Any()
-                            ? Math.Round(
-                                group.Average(x => x.WorkingHours),
-                                2)
-                            : 0
+                    return new EmployeeAttendanceReportDto
+                    {
+                        EmployeeId = group.Key.EmployeeId,
+                        EmployeeName = group.Key.EmployeeName,
+                        TotalRecordedDays = kinds.Count,
+                        TotalWorkingDays = kinds.Count,
+                        PresentDays = present,
+                        LateDays = late,
+                        AbsentDays = Count(AttendanceDayKind.Absent),
+                        LeaveDays = Count(AttendanceDayKind.Leave),
+                        IncompleteDays = Count(AttendanceDayKind.Incomplete),
+                        AttendedDays = present + late,
+                        TotalWorkingHours = Math.Round(group.Sum(x => x.WorkingHours), 2),
+                        AverageWorkingHours = completed.Count > 0 ? Math.Round(completed.Average(), 2) : 0,
+                    };
                 })
                 .ToList();
         }
@@ -340,8 +402,10 @@ namespace TalentSphereAPI.Services
                     attendance.EmployeeId,
 
                 EmployeeName =
-                    $"{attendance.Employee.FirstName} " +
-                    $"{attendance.Employee.LastName}",
+                    attendance.Employee == null
+                        ? string.Empty
+                        : $"{attendance.Employee.FirstName} " +
+                          $"{attendance.Employee.LastName}",
 
                 AttendanceDate =
                     attendance.AttendanceDate,
@@ -353,7 +417,13 @@ namespace TalentSphereAPI.Services
                     attendance.CheckOut,
 
                 WorkingHours =
-                    attendance.WorkingHours
+                    attendance.WorkingHours,
+
+                Status =
+                    attendance.Status,
+
+                IsLateCheckout =
+                    attendance.IsLateCheckout
             };
         }
     }

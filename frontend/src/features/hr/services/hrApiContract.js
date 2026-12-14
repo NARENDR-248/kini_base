@@ -238,8 +238,16 @@ export const HR_API_CONTRACT = {
         "checkOut": {
           "type": "string",
           "nullable": true
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 500
         }
       },
+      "required": [
+        "reason"
+      ],
       "additionalProperties": false
     }
   },
@@ -268,8 +276,16 @@ export const HR_API_CONTRACT = {
         "status": {
           "type": "string",
           "nullable": true
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 500
         }
       },
+      "required": [
+        "reason"
+      ],
       "additionalProperties": false
     }
   },

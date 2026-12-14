@@ -44,5 +44,15 @@ namespace TalentSphereAPI.Services
 
         Task<HrAttendanceFiltersDto>
             GetFiltersAsync();
+
+        /// <summary>The employee a record belongs to, within the caller's institute; null when there is no such record.</summary>
+        Task<int?>
+            GetAttendanceEmployeeIdAsync(
+                int attendanceId);
+
+        /// <summary>Step 6: the date of a record within the caller's institute (null when not found), for the month-lock check.</summary>
+        Task<DateOnly?>
+            GetAttendanceDateAsync(
+                int attendanceId);
     }
 }

@@ -281,9 +281,14 @@ namespace TalentSphereAPI.Repositories
             employee.OrganizationId =
                 organizationId;
 
-            await using var transaction =
-                await _context.Database
-                    .BeginTransactionAsync();
+            // HRMS Phase 0 (B13): join the caller's transaction when there is one, so the Users, Employees and
+            // Mentors rows are committed together by EmployeeService; open our own only when called alone.
+            var ownsTransaction =
+                _context.Database.CurrentTransaction == null;
+
+            await using var transaction = ownsTransaction
+                ? await _context.Database.BeginTransactionAsync()
+                : null;
 
             try
             {
@@ -328,9 +333,7 @@ namespace TalentSphereAPI.Repositories
                             employee.PasswordHash,
 
                         Status =
-                            employee.Status.Equals(
-                                "Active",
-                                StringComparison.OrdinalIgnoreCase),
+                            TalentSphereAPI.Services.Staff.StaffStatus.MentorFlag(employee.Status),
 
                         CreatedDate =
                             DateTime.UtcNow
@@ -346,13 +349,15 @@ namespace TalentSphereAPI.Repositories
                 // COMMIT
                 // ==================================
 
-                await transaction.CommitAsync();
+                if (transaction != null)
+                    await transaction.CommitAsync();
 
                 return employee;
             }
             catch
             {
-                await transaction.RollbackAsync();
+                if (transaction != null)
+                    await transaction.RollbackAsync();
                 throw;
             }
         }

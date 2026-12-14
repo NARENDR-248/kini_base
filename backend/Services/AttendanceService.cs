@@ -54,6 +54,7 @@ namespace TalentSphereAPI.Services
                 .Where(a =>
                     a.LiveClassId == liveClassId &&
                     a.Student.OrganizationId == organizationId &&
+                    !a.Student.IsDeleted &&
                     a.LiveClass.Batch.OrganizationId == organizationId)
                 .OrderBy(a => a.Student.FirstName)
                 .ThenBy(a => a.Student.LastName)
@@ -226,25 +227,9 @@ namespace TalentSphereAPI.Services
         // =========================================================
 
         public async Task UpdateAttendanceAsync(
-            Attendance attendance)
+            UpdateAttendanceDto request)
         {
-            var organizationId = GetCurrentOrganizationId();
-
-            var existingAttendance =
-                await _context.Attendances
-                    .Include(a => a.Student)
-                    .Include(a => a.LiveClass)
-                        .ThenInclude(l => l.Batch)
-                    .FirstOrDefaultAsync(a =>
-                        a.AttendanceId == attendance.AttendanceId &&
-                        a.Student.OrganizationId == organizationId &&
-                        a.LiveClass.Batch.OrganizationId == organizationId);
-
-            if (existingAttendance == null)
-            {
-                throw new KeyNotFoundException(
-                    "Attendance not found.");
-            }
+            ArgumentNullException.ThrowIfNull(request);
 
             // Students must not be able to update attendance.
             if (IsStudent())
@@ -253,45 +238,38 @@ namespace TalentSphereAPI.Services
                     "Students cannot update attendance.");
             }
 
-            // -----------------------------------------------------
-            // Update only attendance fields.
-            // Never replace StudentId / LiveClassId.
-            // -----------------------------------------------------
+            var organizationId = GetCurrentOrganizationId();
 
-            existingAttendance.Status =
-                attendance.Status;
+            // The ids in the body only locate the row. It must belong to the
+            // caller's organization (student and class batch alike) and to a
+            // student who has not been deleted.
+            var query = _context.Attendances
+                .Where(a =>
+                    a.Student.OrganizationId == organizationId &&
+                    !a.Student.IsDeleted &&
+                    a.LiveClass.Batch.OrganizationId == organizationId);
 
-            existingAttendance.AttendancePercentage =
-                Math.Clamp(
-                    attendance.AttendancePercentage,
-                    0m,
-                    100m);
+            query = request.AttendanceId is > 0
+                ? query.Where(a => a.AttendanceId == request.AttendanceId.Value)
+                : query.Where(a =>
+                    a.StudentId == request.StudentId &&
+                    a.LiveClassId == request.LiveClassId);
 
-            existingAttendance.FirstJoinTime =
-                attendance.FirstJoinTime;
+            var existingAttendance = await query.FirstOrDefaultAsync();
 
-            existingAttendance.LastLeaveTime =
-                attendance.LastLeaveTime;
+            if (existingAttendance == null)
+            {
+                throw new KeyNotFoundException(
+                    "Attendance not found.");
+            }
 
-            existingAttendance.TotalDurationMinutes =
-                Math.Max(
-                    0,
-                    attendance.TotalDurationMinutes);
-
-            existingAttendance.IsLate =
-                attendance.IsLate;
-
-            existingAttendance.LeftEarly =
-                attendance.LeftEarly;
-
-            existingAttendance.IsAutoMarked =
-                attendance.IsAutoMarked;
-
-            existingAttendance.IsSynced =
-                attendance.IsSynced;
-
-            existingAttendance.LastSyncedAt =
-                attendance.LastSyncedAt;
+            // A manual mark changes the status only. Join/leave times, duration
+            // and percentage come from the meeting platform and are kept;
+            // StudentId / LiveClassId are never replaced.
+            existingAttendance.Status = request.Status;
+            existingAttendance.IsLate = request.Status == AttendanceStatus.Late;
+            existingAttendance.LeftEarly = request.Status == AttendanceStatus.LeftEarly;
+            existingAttendance.IsAutoMarked = false;
 
             await _context.SaveChangesAsync();
         }
@@ -393,7 +371,8 @@ namespace TalentSphereAPI.Services
                     .Where(x =>
                         x.BatchId == batch.BatchId &&
                         x.OrganizationId == organizationId &&
-                        x.Status == "Active")
+                        x.Status == "Active" &&
+                        !x.IsDeleted)
                     .ToListAsync();
 
             if (!students.Any())

@@ -1,4 +1,5 @@
-﻿using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.EntityFrameworkCore;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
@@ -7,6 +8,7 @@ using TalentSphereAPI.DTOs.EmployeeProfile;
 using TalentSphereAPI.Enums;
 using TalentSphereAPI.Models.EmployeeProfile;
 using TalentSphereAPI.Repositories;
+using TalentSphereAPI.Services.Staff;
 
 namespace TalentSphereAPI.Services;
 
@@ -43,14 +45,25 @@ public class EmployeeProfileService : IEmployeeProfileService
     private readonly IWebHostEnvironment _environment;
     private readonly IHttpContextAccessor _httpContextAccessor;
     private readonly INotificationService _notificationService;
+    private readonly Microsoft.AspNetCore.Authorization.IAuthorizationService? _authorization;
+
+    /// <summary>Full sensitive values of another employee need the dedicated permission (admins pass every check).</summary>
+    private async Task<bool> CanViewOthersSensitiveAsync()
+    {
+        var principal = _httpContextAccessor.HttpContext?.User;
+        if (principal == null || _authorization == null) return false;
+        return (await _authorization.AuthorizeAsync(principal, SensitiveData.ViewPolicy)).Succeeded;
+    }
     public EmployeeProfileService(
         ApplicationDbContext context,
         IEmployeeProfileRepository repository,
         EmployeeProfileIdentityService identity,
         IWebHostEnvironment environment,
         IHttpContextAccessor httpContextAccessor,
-INotificationService notificationService)
+INotificationService notificationService,
+        Microsoft.AspNetCore.Authorization.IAuthorizationService? authorization = null)
     {
+        _authorization = authorization;
         _context = context;
         _repository = repository;
         _identity = identity;
@@ -59,13 +72,14 @@ INotificationService notificationService)
         _notificationService = notificationService;
     }
 
-    public async Task<EmployeeProfileResponseDto> GetAsync()
+    // Own profile: masked by default; the employee may ask for their own full values.
+    public async Task<EmployeeProfileResponseDto> GetAsync(bool revealSensitive = false)
     {
         var employee = await _identity.GetCurrentEmployeeAsync();
         var profile = await _repository.GetOrCreateAsync(employee.OrganizationId, employee);
-        return Map(profile, employee);
+        return Map(profile, employee, revealSensitive);
     }
-    public async Task<EmployeeProfileResponseDto> GetByEmployeeIdAsync(int employeeId)
+    public async Task<EmployeeProfileResponseDto> GetByEmployeeIdAsync(int employeeId, bool revealSensitive = false)
     {
         if (employeeId <= 0)
             throw new ArgumentException("Invalid employee ID.");
@@ -113,7 +127,20 @@ INotificationService notificationService)
                 "Employee profile not found.");
         }
 
-        return Map(profile, employee);
+        // Masked unless full values were asked for AND the caller is this employee or holds the
+        // sensitive-data permission. EmployeeProfile View/Edit alone is not enough.
+        if (revealSensitive)
+        {
+            // "Self" by role and employee identity, never by comparing raw token ids (an organization
+            // admin's token id is the OrganizationId and could equal an unrelated employee's UserId).
+            var callerEmployeeId = await StaffIdentity.CurrentEmployeeIdAsync(_context, principal, organizationId);
+            var isSelf = callerEmployeeId == employee.EmployeeId;
+            if (!isSelf && !await CanViewOthersSensitiveAsync())
+                throw new UnauthorizedAccessException(
+                    "You do not have permission to view full identity or bank numbers.");
+        }
+
+        return Map(profile, employee, revealSensitive);
     }
     public async Task<PersonalInfoResponseDto> UpdatePersonalAsync(UpdatePersonalInfoDto dto)
     {
@@ -131,7 +158,8 @@ INotificationService notificationService)
         }
 
         var newEmail = (dto.Email ?? string.Empty).Trim();
-        var newPhone = (dto.PhoneNumber ?? string.Empty).Trim();
+        // Same normalization the validator checked: "98765 43210" is stored as "9876543210".
+        var newPhone = TalentSphereAPI.Validators.UpdatePersonalInfoDtoValidator.NormalizeMobile(dto.PhoneNumber);
 
         if (!string.IsNullOrWhiteSpace(newEmail))
         {
@@ -164,8 +192,9 @@ INotificationService notificationService)
         profile.Gender = NullIfEmpty(dto.Gender);
         profile.MaritalStatus = NullIfEmpty(dto.MaritalStatus);
         profile.DateOfBirth = dto.DateOfBirth;
-        profile.AadhaarNumber = NullIfEmpty(dto.AadhaarNumber);
-        profile.PanNumber = NullIfEmpty(dto.PanNumber);
+        // A masked value echoed back by the form keeps the stored number.
+        profile.AadhaarNumber = SensitiveData.Resolve(dto.AadhaarNumber, profile.AadhaarNumber);
+        profile.PanNumber = SensitiveData.Resolve(dto.PanNumber, profile.PanNumber);
         profile.DepartmentId = dto.DepartmentId;
         profile.Designation = NullIfEmpty(dto.Designation);
         profile.JoiningDate = dto.JoiningDate;
@@ -214,7 +243,7 @@ INotificationService notificationService)
             // Profile update is already saved.
             // Notification failure must not undo the profile update.
         }
-        return MapPersonal(profile, employee);
+        return MapPersonal(profile, employee, revealSensitive: false);
     }
 
     public async Task<BankInfoResponseDto> UpdateBankAsync(UpdateBankInfoDto dto)
@@ -225,11 +254,11 @@ INotificationService notificationService)
         profile.CustomerId = NullIfEmpty(dto.CustomerId);
         profile.BankName = NullIfEmpty(dto.BankName);
         profile.AccountHolderName = NullIfEmpty(dto.AccountHolderName);
-        profile.AccountNumber = NullIfEmpty(dto.AccountNumber);
+        profile.AccountNumber = SensitiveData.Resolve(dto.AccountNumber, profile.AccountNumber);
         profile.IFSCCode = NullIfEmpty(dto.IFSCCode);
         profile.BranchName = NullIfEmpty(dto.BranchName);
-        profile.UANNumber = NullIfEmpty(dto.UANNumber);
-        profile.PFAccountNumber = NullIfEmpty(dto.PFAccountNumber);
+        profile.UANNumber = SensitiveData.Resolve(dto.UANNumber, profile.UANNumber);
+        profile.PFAccountNumber = SensitiveData.Resolve(dto.PFAccountNumber, profile.PFAccountNumber);
         profile.AnnualCtc = NonNegative(dto.AnnualCtc, nameof(dto.AnnualCtc));
         profile.BasicSalaryMonthly = NonNegative(dto.BasicSalaryMonthly, nameof(dto.BasicSalaryMonthly));
         profile.HraMonthly = NonNegative(dto.HraMonthly, nameof(dto.HraMonthly));
@@ -243,7 +272,7 @@ INotificationService notificationService)
         profile.OtherDeductionMonthly = NonNegative(dto.OtherDeductionMonthly, nameof(dto.OtherDeductionMonthly));
 
         await _repository.SaveAsync(profile);
-        return MapBank(profile);
+        return MapBank(profile, revealSensitive: false);
     }
 
     public async Task<List<EducationResponseDto>> SaveEducationAsync(SaveEducationDto dto)
@@ -547,7 +576,8 @@ INotificationService notificationService)
 
     public async Task<byte[]> GeneratePdfAsync()
     {
-        var profile = await GetAsync();
+        // Always masked in the PDF (it is a file that gets saved, printed and forwarded).
+        var profile = await GetAsync(revealSensitive: false);
         QuestPDF.Settings.License = LicenseType.Community;
 
         return Document.Create(container =>
@@ -639,12 +669,12 @@ INotificationService notificationService)
         }).GeneratePdf();
     }
 
-    private EmployeeProfileResponseDto Map(EmployeeProfile profile, Employee employee)
+    private EmployeeProfileResponseDto Map(EmployeeProfile profile, Employee employee, bool revealSensitive)
     {
         return new EmployeeProfileResponseDto
         {
-            PersonalInfo = MapPersonal(profile, employee),
-            BankInfo = MapBank(profile),
+            PersonalInfo = MapPersonal(profile, employee, revealSensitive),
+            BankInfo = MapBank(profile, revealSensitive),
             Educations = profile.Educations.Where(x => !x.IsDeleted).OrderBy(x => x.EmployeeEducationId).Select(x => new EducationResponseDto
             {
                 EmployeeEducationId = x.EmployeeEducationId,
@@ -670,7 +700,7 @@ INotificationService notificationService)
         };
     }
 
-    private PersonalInfoResponseDto MapPersonal(EmployeeProfile profile, Employee employee)
+    private PersonalInfoResponseDto MapPersonal(EmployeeProfile profile, Employee employee, bool revealSensitive)
     {
         return new PersonalInfoResponseDto
         {
@@ -684,8 +714,8 @@ INotificationService notificationService)
             DateOfBirth = profile.DateOfBirth,
             PhoneNumber = employee.Phone,
             Email = employee.Email,
-            AadhaarNumber = profile.AadhaarNumber,
-            PanNumber = profile.PanNumber,
+            AadhaarNumber = SensitiveData.Show(profile.AadhaarNumber, revealSensitive),
+            PanNumber = SensitiveData.Show(profile.PanNumber, revealSensitive),
             DepartmentId = profile.DepartmentId,
             DepartmentName = profile.Department?.Name,
             Designation = profile.Designation,
@@ -701,16 +731,16 @@ INotificationService notificationService)
         };
     }
 
-    private static BankInfoResponseDto MapBank(EmployeeProfile profile) => new()
+    private static BankInfoResponseDto MapBank(EmployeeProfile profile, bool revealSensitive) => new()
     {
         CustomerId = profile.CustomerId,
         BankName = profile.BankName,
         AccountHolderName = profile.AccountHolderName,
-        AccountNumber = profile.AccountNumber,
+        AccountNumber = SensitiveData.Show(profile.AccountNumber, revealSensitive),
         IFSCCode = profile.IFSCCode,
         BranchName = profile.BranchName,
-        UANNumber = profile.UANNumber,
-        PFAccountNumber = profile.PFAccountNumber,
+        UANNumber = SensitiveData.Show(profile.UANNumber, revealSensitive),
+        PFAccountNumber = SensitiveData.Show(profile.PFAccountNumber, revealSensitive),
         AnnualCtc = profile.AnnualCtc,
         BasicSalaryMonthly = profile.BasicSalaryMonthly,
         HraMonthly = profile.HraMonthly,

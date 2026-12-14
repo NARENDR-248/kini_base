@@ -1,0 +1,5 @@
+/* Course planning: hatched background for time outside the mentor's availability. */
+.planning-hatch {
+  background-color: #f8fafc;
+  background-image: repeating-linear-gradient(135deg, rgba(148, 163, 184, 0.18) 0 2px, transparent 2px 8px);
+}

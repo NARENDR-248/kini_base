@@ -1,4 +1,7 @@
-﻿
+﻿using TalentSphereAPI.Services.Assessments;
+using TalentSphereAPI.Services;
+using Microsoft.AspNetCore.RateLimiting;
+
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
@@ -15,10 +18,16 @@ namespace TalentSphereAPI.Controllers
     {
         private readonly IStudentAssessmentService
             _studentAssessmentService;
+        private readonly IExamAttemptService _examAttempts;
+
+        /// <summary>Phase 7I session of this request (an attempt continued from another sign-in is recorded).</summary>
+        private string? SessionId => User.FindFirst(JwtService.SessionClaim)?.Value;
 
         public StudentAssessmentController(
-            IStudentAssessmentService studentAssessmentService)
+            IStudentAssessmentService studentAssessmentService,
+            IExamAttemptService examAttempts)
         {
+            _examAttempts = examAttempts;
             _studentAssessmentService =
                 studentAssessmentService;
         }
@@ -91,10 +100,7 @@ namespace TalentSphereAPI.Controllers
             try
             {
                 var id =
-                    await _studentAssessmentService
-                        .StartAssessmentAsync(
-                            studentId,
-                            dto);
+                    await _examAttempts.StartAsync(studentId, dto?.AssessmentId ?? 0, SessionId, HttpContext.RequestAborted);
 
                 return Ok(new
                 {
@@ -143,10 +149,7 @@ namespace TalentSphereAPI.Controllers
             }
 
             var assessment =
-                await _studentAssessmentService
-                    .GetAssessmentAsync(
-                        studentId,
-                        studentAssessmentId);
+                await _examAttempts.LoadAsync(studentId, studentAssessmentId, SessionId, HttpContext.RequestAborted);
 
             if (assessment == null)
             {
@@ -181,10 +184,7 @@ namespace TalentSphereAPI.Controllers
             try
             {
                 var result =
-                    await _studentAssessmentService
-                        .SubmitAssessmentAsync(
-                            studentId,
-                            dto);
+                    await _examAttempts.SubmitAsync(studentId, dto, SessionId, HttpContext.RequestAborted);
 
                 return Ok(result);
             }
@@ -245,5 +245,52 @@ namespace TalentSphereAPI.Controllers
         }
 
        
+            // =====================================================
+        // Phase 7J: AUTOSAVE ONE ANSWER
+        // PUT /api/StudentAssessment/12/answers/34  { "selectedOptionId": 56 }  (null clears it)
+        // Saved answers survive a refresh, a dropped connection or the timer. Refused after the deadline.
+        // =====================================================
+
+        public class SaveAnswerInput { public int? SelectedOptionId { get; set; } }
+
+        [HttpPut("{studentAssessmentId:int}/answers/{questionId:int}")]
+        [EnableRateLimiting(RateLimitPolicies.ExamActivity)]
+        public Task<IActionResult> SaveAnswer(int studentAssessmentId, int questionId, [FromBody] SaveAnswerInput input) =>
+            ExamCall(studentId => _examAttempts.SaveAnswerAsync(studentId, studentAssessmentId, questionId, input?.SelectedOptionId, SessionId, HttpContext.RequestAborted));
+
+        // =====================================================
+        // Phase 7J: EXAM PAGE ACTIVITY (tab switches, fullscreen exits, copy/paste…)
+        // POST /api/StudentAssessment/12/events  { "events": [ { "type": "TabHidden", "count": 1, "clientTime": "…" } ] }
+        // Recorded for mentor review only.
+        // =====================================================
+
+        public class RecordEventsInput { public List<ExamEventInput>? Events { get; set; } }
+
+        [HttpPost("{studentAssessmentId:int}/events")]
+        [EnableRateLimiting(RateLimitPolicies.ExamActivity)]
+        public Task<IActionResult> RecordEvents(int studentAssessmentId, [FromBody] RecordEventsInput input) =>
+            ExamCall(studentId => _examAttempts.RecordEventsAsync(studentId, studentAssessmentId, input?.Events, SessionId, HttpContext.RequestAborted));
+
+        private async Task<IActionResult> ExamCall<T>(Func<int, Task<T>> action)
+        {
+            if (!TryGetStudentId(out var studentId))
+                return Unauthorized(new { Message = "Student identity was not found." });
+            try
+            {
+                return Ok(await action(studentId));
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return NotFound(new { Message = "Assessment attempt not found." });
+            }
+            catch (ArgumentException ex)
+            {
+                return BadRequest(new { Message = ex.Message });
+            }
+            catch (InvalidOperationException ex)
+            {
+                return Conflict(new { Message = ex.Message });
+            }
+        }
     }
 }

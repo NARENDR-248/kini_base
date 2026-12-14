@@ -43,7 +43,9 @@ namespace TalentSphereAPI.Services
                         x.OrganizationId == OrganizationId &&
                         !x.IsDeleted &&
                         x.Status != "RESIGNED" &&
-                        x.Status != "Resigned");
+                        x.Status != "Resigned" &&
+                        x.Status != "INACTIVE" &&
+                        x.Status != "Inactive");
 
 
             var records =
@@ -171,7 +173,9 @@ namespace TalentSphereAPI.Services
                         x.OrganizationId == OrganizationId &&
                         !x.IsDeleted &&
                         x.Status != "RESIGNED" &&
-                        x.Status != "Resigned")
+                        x.Status != "Resigned" &&
+                        x.Status != "INACTIVE" &&
+                        x.Status != "Inactive")
                     .Select(x => x.EmployeeId)
                     .ToListAsync();
 
@@ -296,7 +300,9 @@ namespace TalentSphereAPI.Services
                         x.OrganizationId == OrganizationId &&
                         !x.IsDeleted &&
                         x.Status != "RESIGNED" &&
-                        x.Status != "Resigned");
+                        x.Status != "Resigned" &&
+                        x.Status != "INACTIVE" &&
+                        x.Status != "Inactive");
 
 
             var records =
@@ -472,8 +478,7 @@ namespace TalentSphereAPI.Services
             }
 
 
-            if (employee.Status == "RESIGNED" ||
-                employee.Status == "Resigned")
+            if (TalentSphereAPI.Services.Staff.StaffStatus.IsBlocked(employee.Status))
             {
                 throw new InvalidOperationException(
                     "Attendance cannot be marked for a resigned employee.");
@@ -808,6 +813,32 @@ namespace TalentSphereAPI.Services
         // FILTERS
         // ============================================================
 
+        public async Task<DateOnly?> GetAttendanceDateAsync(
+            int attendanceId)
+        {
+            return await _context.EmployeeAttendances
+                .AsNoTracking()
+                .Where(x =>
+                    x.EmployeeAttendanceId == attendanceId &&
+                    x.OrganizationId == OrganizationId &&
+                    !x.IsDeleted)
+                .Select(x => (DateOnly?)x.AttendanceDate)
+                .FirstOrDefaultAsync();
+        }
+
+        public async Task<int?> GetAttendanceEmployeeIdAsync(
+            int attendanceId)
+        {
+            return await _context.EmployeeAttendances
+                .AsNoTracking()
+                .Where(x =>
+                    x.EmployeeAttendanceId == attendanceId &&
+                    x.OrganizationId == OrganizationId &&
+                    !x.IsDeleted)
+                .Select(x => (int?)x.EmployeeId)
+                .FirstOrDefaultAsync();
+        }
+
         public async Task<HrAttendanceFiltersDto>
             GetFiltersAsync()
         {
@@ -1109,7 +1140,8 @@ namespace TalentSphereAPI.Services
         // EMPLOYEE ID
         // ============================================================
 
-        private static int ParseEmployeeId(
+        /// <summary>Parses "EMP-018" or "18"; 0 when invalid. Shared with the own-record check in the controller.</summary>
+        public static int ParseEmployeeId(
             string value)
         {
             if (string.IsNullOrWhiteSpace(value))
@@ -1272,26 +1304,15 @@ namespace TalentSphereAPI.Services
         }
 
 
+        // HRMS Phase 0 (B10): a late check-OUT is not a late arrival; it counts as present.
         private static bool IsPresentStatus(
-            string? status)
-        {
-            return
-                status == "Present" ||
-                status == "PRESENT";
-        }
+            string? status) =>
+            TalentSphereAPI.Services.Staff.AttendanceDayStatus.IsPresentStatus(status);
 
 
         private static bool IsLateStatus(
-    string? status)
-        {
-            return
-                status == "Late" ||
-                status == "LATE" ||
-                status == "LateCheckIn" ||
-                status == "LateCheckout" ||
-                status == "LATE_CHECK_IN" ||
-                status == "LATE_CHECKOUT";
-        }
+    string? status) =>
+            TalentSphereAPI.Services.Staff.AttendanceDayStatus.IsLateStatus(status);
 
 
         // ============================================================

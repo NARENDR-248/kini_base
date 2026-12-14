@@ -24,4 +24,10 @@
 
     [System.ComponentModel.DataAnnotations.Range(1, int.MaxValue)]
     public int ModuleId { get; set; }
+
+    // Optional topic of the module planned for this class.
+    public int? TopicId { get; set; }
+
+    // Regular (default) or Revision.
+    public string? ClassType { get; set; }
 }

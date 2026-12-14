@@ -1,4 +1,4 @@
-import useDashboardFormReturn from '@shared/hooks/useDashboardFormReturn';
+﻿import useDashboardFormReturn from '@shared/hooks/useDashboardFormReturn';
 import { useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
 import { Trash2, X } from "lucide-react";
@@ -7,7 +7,7 @@ import Modal from "@shared/components/Modal";
 import { getApiErrorMessage } from "@shared/services/apiServices";
 import { useAuth } from "@shared/hooks/useAuth";
 import useLiveClasses from "../hooks/useLiveClasses";
-import useCourseSyllabusModules from "../hooks/useCourseSyllabusModules";
+import useScheduleModuleOptions from "@features/module-progress/hooks/useScheduleModuleOptions";
 import { exportLiveClassesToCsv } from "../utils/exportCsv";
 import { TinyButton } from "../components/LiveClassPrimitives";
 import LiveClassDrawer from "../components/LiveClassDrawer";
@@ -241,7 +241,9 @@ export default function LiveClasses() {
 
   const selectedCourseId = normalizeId(live.formValues.courseId);
   const selectedBatchId = normalizeId(live.formValues.batchId);
-  const syllabusModules = useCourseSyllabusModules(selectedCourseId, live.formOpen);
+  // Modules of the selected batch's approved syllabus that can be scheduled for
+  // the chosen class type (Regular: not yet delivered; Revision: started or delivered).
+  const syllabusModules = useScheduleModuleOptions(selectedBatchId, live.formValues.classType, live.formOpen);
   const selectedBatch = useMemo(
     () => live.dropdowns.batches.find(
       (batch) => getBatchId(batch) === selectedBatchId,
@@ -356,13 +358,22 @@ export default function LiveClasses() {
       courseId: value,
       // A module always belongs to the previous course's syllabus.
       moduleId: "",
+      topicId: "",
       batchId: "",
       mentorId: "",
     }));
   };
 
   const handleModuleChange = (value) => {
-    live.setFormValues((current) => ({ ...current, moduleId: value }));
+    live.setFormValues((current) => ({ ...current, moduleId: value, topicId: "" }));
+  };
+
+  const handleClassTypeChange = (value) => {
+    live.setFormValues((current) => ({ ...current, classType: value, moduleId: "", topicId: "" }));
+  };
+
+  const handleTopicChange = (value) => {
+    live.setFormValues((current) => ({ ...current, topicId: value }));
   };
 
   // The backend requires a module on a new class (moduleId ≥ 1), so a course
@@ -371,9 +382,10 @@ export default function LiveClasses() {
   const submitLiveClassForm = () => {
     const errors = {};
     const creating = live.formMode !== "edit";
-    if (selectedCourseId && syllabusModules.status === "loading") errors.moduleId = ["Syllabus modules are still loading."];
-    else if (creating && selectedCourseId && syllabusModules.status === "error") errors.moduleId = ["Syllabus modules couldn't be loaded. Close and reopen the form to try again."];
-    else if (creating && selectedCourseId && !syllabusModules.options.length) errors.moduleId = ["This course has no syllabus modules. Add one before scheduling a class."];
+    if (!selectedBatchId) { /* the batch is required first */ }
+    else if (syllabusModules.status === "loading") errors.moduleId = ["Syllabus modules are still loading."];
+    else if (creating && syllabusModules.status === "error") errors.moduleId = [syllabusModules.error || "Syllabus modules couldn't be loaded. Close and reopen the form to try again."];
+    else if (creating && !syllabusModules.options.length) errors.moduleId = [syllabusModules.emptyReason || "No module can be scheduled for this batch."];
     else if (syllabusModules.options.length && !live.formValues.moduleId) errors.moduleId = ["Module is required."];
     return live.submitForm(errors);
   };
@@ -386,6 +398,9 @@ export default function LiveClasses() {
       ...current,
       batchId: value,
       mentorId: getMentorForBatch(batch),
+      // Module progress is per batch, so the module list changes with it.
+      moduleId: "",
+      topicId: "",
     }));
   };
 
@@ -620,8 +635,11 @@ export default function LiveClasses() {
         moduleOptions={syllabusModules.options}
         moduleStatus={syllabusModules.status}
         moduleLoadError={syllabusModules.error}
+        moduleEmptyReason={syllabusModules.emptyReason}
         onCourseChange={handleCourseChange}
         onModuleChange={handleModuleChange}
+        onClassTypeChange={handleClassTypeChange}
+        onTopicChange={handleTopicChange}
         onBatchChange={handleBatchChange}
         onMentorChange={handleMentorChange}
         onSubmit={submitLiveClassForm}

@@ -2,7 +2,9 @@
 using Microsoft.AspNetCore.Mvc;
 using TalentSphereAPI.Authorization;
 using TalentSphereAPI.DTOs.LiveClass;
+using TalentSphereAPI.DTOs.ModuleProgress;
 using TalentSphereAPI.Services;
+using TalentSphereAPI.Services.ModuleProgress;
 using static QuestPDF.Helpers.Colors;
 
 namespace TalentSphereAPI.Controllers
@@ -10,18 +12,31 @@ namespace TalentSphereAPI.Controllers
     [ApiController]
     [Route("api/v1/live-classes")]
     [Authorize]
+    [ModuleProgressErrors]
     public class LiveClassesController : ControllerBase
     {
         private readonly ILiveClassService _service;
         private readonly IAttendanceService _attendanceService;
+        private readonly IProgressActorResolver _actors;
+        private readonly IModuleProgressService _progress;
 
         public LiveClassesController(
             ILiveClassService service,
-            IAttendanceService attendanceService)
+            IAttendanceService attendanceService,
+            IProgressActorResolver actors,
+            IModuleProgressService progress)
         {
             _service = service;
             _attendanceService = attendanceService;
+            _actors = actors;
+            _progress = progress;
         }
+
+        // Every caller is scoped to their own organization (and, for mentors and
+        // students, to the classes they teach or attend). Resolved from the token
+        // and the database, never from the request.
+        private Task<ProgressActor> ActorAsync() =>
+            _actors.ResolveAsync(User, HttpContext.RequestAborted);
 
         // =========================================================
         // GET ALL
@@ -33,7 +48,7 @@ namespace TalentSphereAPI.Controllers
             [FromQuery] LiveClassQueryParameters query)
         {
             var (items, total) =
-                await _service.GetAllAsync(query);
+                await _service.GetAllAsync(query, await ActorAsync());
 
             return Ok(new
             {
@@ -55,7 +70,7 @@ namespace TalentSphereAPI.Controllers
         public async Task<IActionResult> GetById(int id)
         {
             var item =
-                await _service.GetByIdAsync(id);
+                await _service.GetByIdAsync(id, await ActorAsync());
 
             if (item == null)
             {
@@ -95,13 +110,21 @@ namespace TalentSphereAPI.Controllers
             try
             {
                 var result =
-                    await _service.CreateAsync(dto);
+                    await _service.CreateAsync(dto, await ActorAsync());
 
                 return Ok(new
                 {
                     success = true,
                     message = "Live class scheduled successfully.",
                     data = result
+                });
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(new
+                {
+                    success = false,
+                    message = ex.Message
                 });
             }
             catch (UnauthorizedAccessException ex)
@@ -112,7 +135,7 @@ namespace TalentSphereAPI.Controllers
                     message = ex.Message
                 });
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is not ModuleProgressException)
             {
                 return Conflict(new
                 {
@@ -135,7 +158,7 @@ namespace TalentSphereAPI.Controllers
             try
             {
                 var updated =
-                    await _service.UpdateAsync(id, dto);
+                    await _service.UpdateAsync(id, dto, await ActorAsync());
 
                 if (!updated)
                 {
@@ -160,7 +183,7 @@ namespace TalentSphereAPI.Controllers
                     message = ex.Message
                 });
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is not ModuleProgressException)
             {
                 return Conflict(new
                 {
@@ -179,7 +202,7 @@ namespace TalentSphereAPI.Controllers
         public async Task<IActionResult> Delete(int id)
         {
             var deleted =
-                await _service.DeleteAsync(id);
+                await _service.DeleteAsync(id, await ActorAsync());
 
             if (!deleted)
             {
@@ -206,7 +229,7 @@ namespace TalentSphereAPI.Controllers
         public async Task<IActionResult> Start(int id)
         {
             var ok =
-                await _service.StartClassAsync(id);
+                await _service.StartClassAsync(id, await ActorAsync());
 
             if (!ok)
             {
@@ -233,7 +256,7 @@ namespace TalentSphereAPI.Controllers
         public async Task<IActionResult> End(int id)
         {
             var ok =
-                await _service.EndClassAsync(id);
+                await _service.EndClassAsync(id, null, await ActorAsync());
 
             if (!ok)
             {
@@ -260,7 +283,7 @@ namespace TalentSphereAPI.Controllers
         public async Task<IActionResult> Cancel(int id)
         {
             var ok =
-                await _service.CancelClassAsync(id);
+                await _service.CancelClassAsync(id, await ActorAsync());
 
             if (!ok)
             {
@@ -287,13 +310,63 @@ namespace TalentSphereAPI.Controllers
         public async Task<IActionResult> GetTodaysClasses()
         {
             var result =
-                await _service.GetTodaysClassesAsync();
+                await _service.GetTodaysClassesAsync(await ActorAsync());
 
             return Ok(new
             {
                 success = true,
                 message = "Today's live classes fetched successfully.",
                 data = result
+            });
+        }
+
+        // =========================================================
+        // MODULE OPTIONS FOR SCHEDULING
+        // =========================================================
+        // Modules (and their topics) of the batch's approved syllabus that
+        // the caller may schedule: Regular = not yet delivered, Revision =
+        // started or delivered; mentors only see modules assigned to them.
+
+        [HttpGet("module-options")]
+        [HasPermission("LiveClass", "Add")]
+        public async Task<IActionResult> GetModuleOptions(
+            [FromQuery] int batchId,
+            [FromQuery] string? classType)
+        {
+            var data = await _progress.GetModuleOptionsAsync(
+                await ActorAsync(), batchId, classType, HttpContext.RequestAborted);
+
+            return Ok(new { success = true, data });
+        }
+
+        // =========================================================
+        // CLASS COMPLETION REPORT
+        // =========================================================
+
+        [HttpGet("{liveClassId:int}/completion-report")]
+        [HasPermission("LiveClass", "View")]
+        public async Task<IActionResult> GetCompletionReport(int liveClassId)
+        {
+            var data = await _progress.GetReportContextAsync(
+                await ActorAsync(), liveClassId, HttpContext.RequestAborted);
+
+            return Ok(new { success = true, data });
+        }
+
+        [HttpPost("{liveClassId:int}/completion-report")]
+        [HasPermission("LiveClass", "Edit")]
+        public async Task<IActionResult> SubmitCompletionReport(
+            int liveClassId,
+            [FromBody] SubmitClassReportDto dto)
+        {
+            var data = await _progress.SubmitReportAsync(
+                await ActorAsync(), liveClassId, dto, HttpContext.RequestAborted);
+
+            return Ok(new
+            {
+                success = true,
+                message = "Class report submitted.",
+                data
             });
         }
 
@@ -344,7 +417,7 @@ public async Task<IActionResult> JoinLiveClass(
                     message = ex.Message
                 });
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is not ModuleProgressException)
             {
                 return Conflict(new
                 {

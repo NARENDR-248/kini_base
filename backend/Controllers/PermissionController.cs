@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
 using TalentSphereAPI.Authorization;
@@ -7,6 +7,8 @@ using TalentSphereAPI.Interfaces;
 using TalentSphereAPI.Models;
 using TalentSphereAPI.Enums;
 using TalentSphereAPI.Services;
+using TalentSphereAPI.Services.Access;
+using Microsoft.EntityFrameworkCore;
 namespace TalentSphereAPI.Controllers
 {
     [ApiController]
@@ -16,13 +18,46 @@ namespace TalentSphereAPI.Controllers
     {
         private readonly IPermissionRepository _repository;
         private readonly INotificationService _notificationService;
+        private readonly TalentSphereAPI.Data.ApplicationDbContext _db;
+        private readonly IEntitlementService _entitlements;
 
         public PermissionController(
     IPermissionRepository repository,
-    INotificationService notificationService)
+    INotificationService notificationService,
+    TalentSphereAPI.Data.ApplicationDbContext db,
+    IEntitlementService entitlements)
         {
             _repository = repository;
             _notificationService = notificationService;
+            _db = db;
+            _entitlements = entitlements;
+        }
+
+        // Phase 5: organization module → platform feature. A module can only be granted when the
+        // organization's plan (or an override) includes its feature.
+        private static readonly Dictionary<string, string> ModuleFeatures = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["Employees"] = FeatureCodes.Employees, ["Courses"] = FeatureCodes.Courses, ["Batches"] = FeatureCodes.Batches,
+            ["Attendance"] = FeatureCodes.StudentAttendance, ["Assessments"] = FeatureCodes.Assessments, ["Reports"] = FeatureCodes.RevenueReports,
+            ["LiveClass"] = FeatureCodes.LiveClasses, ["Leave Management"] = FeatureCodes.HrLeave, ["Performance"] = FeatureCodes.HrAppraisals,
+            ["Resources"] = FeatureCodes.HrDashboard, ["Announcements"] = FeatureCodes.HrDashboard, ["Calendar"] = FeatureCodes.HrHolidays,
+            ["OrganizationPaymentSettings"] = FeatureCodes.FeesPayments, ["Payment Verification"] = FeatureCodes.PaymentVerification,
+            ["Enrollment Approval"] = "admin.enrollment-approvals",
+        };
+
+        /// <summary>403 result when any granted module belongs to a feature the organization doesn't have.</summary>
+        private async Task<IActionResult?> RefuseDisabledModulesAsync(int organizationId, IEnumerable<(int PermissionId, bool Granted)> rows)
+        {
+            var grantedIds = rows.Where(r => r.Granted).Select(r => r.PermissionId).Distinct().ToList();
+            if (grantedIds.Count == 0) return null;
+            var modules = await _db.Permissions.AsNoTracking().Where(p => grantedIds.Contains(p.PermissionId)).Select(p => p.Module).ToListAsync();
+            var entitlements = await _entitlements.GetAsync(organizationId);
+            var blocked = modules.Where(m => ModuleFeatures.TryGetValue(m, out var f) && !entitlements.IsEnabled(f)).ToList();
+            return blocked.Count == 0 ? null : StatusCode(403, new
+            {
+                Success = false, Code = "FEATURE_DISABLED",
+                Message = $"These modules aren't included in your plan and can't be granted: {string.Join(", ", blocked)}."
+            });
         }
         // ============================================================
         // GET ALL PERMISSION MODULES
@@ -90,6 +125,14 @@ namespace TalentSphereAPI.Controllers
         {
             var organizationId = GetOrganizationId();
 
+            // Platform roles belong to Kini EduHub, never to an organization.
+            if (role == UserRole.SuperAdmin)
+                return StatusCode(403, new { Success = false, Code = "PLATFORM_ROLE", Message = "Platform roles can't be managed by an organization." });
+
+            if (await RefuseDisabledModulesAsync(organizationId,
+                    permissions.Select(p => (p.PermissionId, p.CanView || p.CanAdd || p.CanEdit || p.CanDelete || p.CanAccess))) is { } refused)
+                return refused;
+
             var result =
                 await _repository.UpdateRolePermissionsAsync(
                     role,
@@ -151,12 +194,23 @@ namespace TalentSphereAPI.Controllers
         // Example:
         // PUT /api/Permission/employees/8
         //
+        // Phase 5 security fix: previously any signed-in user of the organization (even a student)
+        // could change staff permissions. Now only the Organization Admin and HR, and never their own.
         [HttpPut("employees/{employeeId:int}")]
+        [Authorize(Roles = "OrganizationAdmin,Organization,HR")]
         public async Task<IActionResult> UpdateEmployeePermissions(
             int employeeId,
             [FromBody] List<UpdateEmployeePermissionDto> permissions)
         {
             var organizationId = GetOrganizationId();
+
+            if (!Caller.IsOrganizationAdmin(User) && Caller.UserId(User) is int me
+                && await _db.Employees.AnyAsync(e => e.EmployeeId == employeeId && e.UserId == me))
+                return StatusCode(403, new { Success = false, Code = "SELF_ESCALATION", Message = "You can't change your own permissions. Ask your Organization Admin." });
+
+            if (await RefuseDisabledModulesAsync(organizationId,
+                    permissions.Select(p => (p.PermissionId, p.CanView || p.CanAdd || p.CanEdit || p.CanDelete || p.CanAccess))) is { } refused)
+                return refused;
 
             try
             {

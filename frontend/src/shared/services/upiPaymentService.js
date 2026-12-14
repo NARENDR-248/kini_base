@@ -137,6 +137,8 @@ export const normalizeOrgPayment = (raw) => {
     mobile: pick(row, ["mobile", "phone", "phoneNumber"]) ?? "",
     courseName: pick(row, ["courseName", "courseTitle"]) ?? "",
     hasScreenshot: Boolean(pick(row, ["paymentScreenshot", "screenshotUrl", "screenshotPath", "screenshot", "paymentScreenshotUrl"])),
+    /** "YOUPI" when the gateway detected the payment (no screenshot); otherwise empty. */
+    detectedBy: pick(row, ["detectedBy"]) ?? "",
   };
 };
 

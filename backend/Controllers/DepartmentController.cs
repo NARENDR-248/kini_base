@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc;
+using TalentSphereAPI.Authorization;
 
 using TalentSphereAPI.DTOs.Department;
 
@@ -34,6 +35,11 @@ namespace TalentSphereAPI.Controllers
 
         {
 
+            // The organization always comes from the caller's token, never the request body.
+            var organizationId = Caller.OrganizationId(User);
+            if (organizationId == null) return Forbid();
+            dto.OrganizationId = organizationId.Value;
+
             var result = await _departmentService.AddDepartmentAsync(dto);
 
             if (result != "Department Created Successfully")
@@ -48,13 +54,17 @@ namespace TalentSphereAPI.Controllers
 
         [HttpGet]
 
-        public async Task<IActionResult> GetDepartments([FromQuery] int organizationId)
+        public async Task<IActionResult> GetDepartments()
 
         {
 
+            // Scoped to the caller's organization (any organizationId query value is ignored).
+            var organizationId = Caller.OrganizationId(User);
+            if (organizationId == null) return Forbid();
+
             var departments =
 
-                await _departmentService.GetDepartmentsAsync(organizationId);
+                await _departmentService.GetDepartmentsAsync(organizationId.Value);
 
             return Ok(departments);
 
@@ -67,6 +77,9 @@ namespace TalentSphereAPI.Controllers
         public async Task<IActionResult> GetDepartmentById(int id)
 
         {
+            if (!await OwnsDepartmentAsync(id))
+                return NotFound(new { Message = "Department Not Found" });
+
 
             var department = await _departmentService.GetDepartmentByIdAsync(id);
 
@@ -85,6 +98,9 @@ namespace TalentSphereAPI.Controllers
         public async Task<IActionResult> UpdateDepartment(int id, UpdateDepartmentDto dto)
 
         {
+            if (!await OwnsDepartmentAsync(id))
+                return NotFound(new { Message = "Department Not Found" });
+
 
             var result = await _departmentService.UpdateDepartmentAsync(id, dto);
 
@@ -103,6 +119,9 @@ namespace TalentSphereAPI.Controllers
         public async Task<IActionResult> DeleteDepartment(int id)
 
         {
+            if (!await OwnsDepartmentAsync(id))
+                return NotFound(new { Message = "Department Not Found" });
+
 
             var result = await _departmentService.DeleteDepartmentAsync(id);
 
@@ -114,6 +133,13 @@ namespace TalentSphereAPI.Controllers
 
         }
 
+            /// <summary>True only for a department of the caller's own organization.</summary>
+        private async Task<bool> OwnsDepartmentAsync(int departmentId)
+        {
+            var organizationId = Caller.OrganizationId(User);
+            if (organizationId == null) return false;
+            var own = await _departmentService.GetDepartmentsAsync(organizationId.Value);
+            return own.Any(d => d.DepartmentId == departmentId);
+        }
     }
-
 }

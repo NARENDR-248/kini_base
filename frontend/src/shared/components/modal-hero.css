@@ -61,6 +61,32 @@ html body .kmh .kmh__close svg { width: 20px; height: 20px; }
   html body .kmh .kmh__subtitle { font-size: 14px !important; }
 }
 
+/* Compact variant (className="kmh--compact") for data dialogs where the body needs the height. */
+html body .kmh.kmh--compact { min-height: 0; padding: 14px 60px 14px 16px; }
+html body .kmh.kmh--compact .kmh__main { gap: 14px; max-width: none; }
+html body .kmh.kmh--compact .kmh__icon { width: 46px; height: 46px; border-radius: 13px; }
+html body .kmh.kmh--compact .kmh__icon svg { width: 23px; height: 23px; }
+html body .kmh.kmh--compact .kmh__eyebrow { margin-bottom: 3px; font-size: 11px; }
+html body .kmh.kmh--compact .kmh__title { font-size: clamp(19px, 1.7vw, 23px) !important; line-height: 1.2 !important; white-space: normal; overflow-wrap: anywhere; }
+html body .kmh.kmh--compact .kmh__subtitle { margin-top: 4px; max-width: none; font-size: 13.5px !important; line-height: 1.4 !important; }
+html body .kmh.kmh--compact .kmh__dots { top: 12px; height: 46px; }
+html body .kmh.kmh--compact .kmh__close { top: 12px; right: 12px; width: 36px; height: 36px; }
+html body .kmh.kmh--compact .kmh__close svg { width: 18px; height: 18px; }
+@media (max-width: 560px) {
+  html body .kmh.kmh--compact { padding: 12px 54px 12px 14px; }
+  html body .kmh.kmh--compact .kmh__subtitle { font-size: 13px !important; }
+}
+
+/* Soft variant (className="kmh--soft"): pill eyebrow, tinted icon tile, no dot grid. */
+html body .kmh.kmh--soft .kmh__dots { display: none; }
+html body .kmh.kmh--soft .kmh__icon { background: #dbe8fd; box-shadow: none; }
+html body .kmh.kmh--soft .kmh__eyebrow {
+  display: inline-block; margin-bottom: 5px; padding: 2px 10px; border-radius: 999px; background: #dbe8fd;
+  font-size: 12px; font-weight: 700; letter-spacing: 0; text-transform: none;
+}
+html.dark body .kmh.kmh--soft .kmh__icon { background: #1b2f4d; }
+html.dark body .kmh.kmh--soft .kmh__eyebrow { background: #1b2f4d; color: #93c5fd !important; }
+
 html.dark body .kmh { background: linear-gradient(110deg, #0f1c2e 0%, #13243b 100%); }
 html.dark body .kmh .kmh__bg { opacity: .1; }
 html.dark body .kmh .kmh__title { color: #f1f5f9 !important; }

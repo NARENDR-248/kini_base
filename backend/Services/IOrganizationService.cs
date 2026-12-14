@@ -1,4 +1,4 @@
-﻿using TalentSphereAPI.DTOs.Organization;
+using TalentSphereAPI.DTOs.Organization;
 using TalentSphereAPI.Models;
 
 namespace TalentSphereAPI.Services
@@ -7,6 +7,10 @@ namespace TalentSphereAPI.Services
     {
         Task<string> RegisterOrganizationAsync(
             CreateOrganizationDto dto);
+
+        Task<string> RegisterOrganizationAsync(
+            CreateOrganizationDto dto,
+            bool createdBySuperAdmin);
 
         Task<OrganizationLoginResponseDto> LoginAsync(
             LoginOrganizationDto dto);

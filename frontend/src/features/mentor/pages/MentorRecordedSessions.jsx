@@ -52,6 +52,24 @@ export default function MentorRecordedSessions() {
     setModalOpen(true)
   }
 
+  // The recording dialog never closes from an outside click. Cancel, the close button and
+  // Escape all come here: an upload in progress cannot be closed, and a chosen file or
+  // typed details are discarded only after the mentor confirms.
+  const requestCloseModal = () => {
+    if (saving) {
+      toast.error(editingSession ? 'Saving is in progress. Please wait for it to finish.' : 'The upload is in progress. Please wait for it to finish.')
+      return
+    }
+    const hasUnsavedInput = editingSession
+      ? form.title !== editingSession.title || form.batch !== editingSession.batch
+      : Boolean(recordingFile) || Boolean(form.title.trim())
+    if (hasUnsavedInput && !window.confirm(recordingFile
+      ? `Discard the selected recording "${recordingFile.name}"? It has not been uploaded.`
+      : 'Discard your unsaved changes to this recording?')) return
+    setModalOpen(false)
+    setRecordingFile(null)
+  }
+
   const handleSave = async () => {
     if (!form.title.trim()) { toast.error('Title is required'); return }
     if (!editingSession && !recordingFile) { toast.error('Select a recording file first'); return }
@@ -187,11 +205,11 @@ export default function MentorRecordedSessions() {
       )}
 
       {/* Upload/Edit Modal */}
-      <Modal open={modalOpen} onClose={() => setModalOpen(false)} title={editingSession ? 'Edit Recording' : 'Upload Recording'}
+      <Modal open={modalOpen} onClose={requestCloseModal} closeOnBackdrop={false} trapFocus title={editingSession ? 'Edit Recording' : 'Upload Recording'}
         description={editingSession ? 'Update recording details' : 'Upload a new recorded session'} size="md"
         footer={
           <div className="flex items-center justify-end gap-3">
-            <button onClick={() => setModalOpen(false)} className="px-4 py-2 rounded-lg text-sm font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">Cancel</button>
+            <button type="button" onClick={requestCloseModal} disabled={saving} className="px-4 py-2 rounded-lg text-sm font-medium disabled:opacity-50 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">Cancel</button>
             <button onClick={handleSave} disabled={saving}
               className="inline-flex items-center gap-2 px-5 py-2 rounded-lg bg-gradient-to-r from-purple-600 to-indigo-600 text-white text-sm font-semibold hover:shadow-lg disabled:opacity-60 transition-all">
               {saving ? <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" /> : <Save className="w-4 h-4" />}

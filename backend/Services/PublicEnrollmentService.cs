@@ -30,6 +30,8 @@ namespace TalentSphereAPI.Services
 
         // YOUPI PG hosted UPI checkout
         Task<YoupiCheckoutDto> StartYoupiCheckoutAsync(int enrollmentId, string? token, CancellationToken ct = default);
+        /// <summary>Whether this enrollment's institute can take online UPI right now (its own merchant, observer online).</summary>
+        Task<bool> IsYoupiAvailableAsync(int enrollmentId, string? token, CancellationToken ct = default) => Task.FromResult(false);
     }
 
     public class PublicEnrollmentService : IPublicEnrollmentService
@@ -46,6 +48,7 @@ namespace TalentSphereAPI.Services
         private readonly PublicEnrollmentOptions _options;
         private readonly ILogger<PublicEnrollmentService> _logger;
         private readonly IYoupiGatewayClient? _youpi;
+        private readonly IOrganizationYoupiMerchantResolver? _youpiMerchants;
 
         public PublicEnrollmentService(
             ApplicationDbContext context,
@@ -54,8 +57,10 @@ namespace TalentSphereAPI.Services
             INotificationService notificationService,
             IOptions<PublicEnrollmentOptions> options,
             ILogger<PublicEnrollmentService> logger,
-            IYoupiGatewayClient? youpi = null)
+            IYoupiGatewayClient? youpi = null,
+            IOrganizationYoupiMerchantResolver? youpiMerchants = null)
         {
+            _youpiMerchants = youpiMerchants;
             _context = context;
             _storage = storage;
             _emailService = emailService;
@@ -75,7 +80,9 @@ namespace TalentSphereAPI.Services
         {
             var application = await LoadAuthorizedAsync(enrollmentId, token, tracking: false, ct);
 
-            if (_youpi == null || !_youpi.IsConfigured)
+            // Only the institute's OWN merchant (or the legacy merchant set up for this institute).
+            var merchant = _youpi == null || _youpiMerchants == null ? null : await _youpiMerchants.ResolveAsync(application.OrganizationId, ct);
+            if (merchant == null)
             {
                 throw new EnrollmentWorkflowException(503, "YOUPI_NOT_CONFIGURED",
                     "Online UPI payment is not available right now. Please pay using the QR code.");
@@ -104,7 +111,23 @@ namespace TalentSphereAPI.Services
                 ? null
                 : _options.FrontendBaseUrl.TrimEnd('/') + "/enrollment";
 
+            // The money must go to the institute's own UPI ID: ask YOUPI (with this merchant's key)
+            // where it collects, and compare with the institute's Payment Settings, before any session.
+            var instituteUpi = await _context.OrganizationPaymentSettings.AsNoTracking()
+                .Where(s => s.OrganizationId == application.OrganizationId && s.IsActive)
+                .Select(s => s.UpiId).FirstOrDefaultAsync(ct);
+            var account = await _youpi!.GetReceivingAccountAsync(merchant.Credentials, ct);
+            if (account == null || !account.Enabled || !OrganizationYoupiMerchantService.SameUpi(account.UpiId, instituteUpi))
+            {
+                _logger.LogWarning("YOUPI checkout refused for organization {OrganizationId}: merchant {MerchantId} does not collect into the institute's UPI ID",
+                    application.OrganizationId, merchant.Credentials.MerchantId);
+                throw new EnrollmentWorkflowException(409, "YOUPI_PAYEE_MISMATCH",
+                    "Online UPI payment is not available for this institute right now. Please pay using the QR code.");
+            }
+
             var session = await _youpi.CreatePaymentAsync(
+                merchant.Credentials,
+                idempotencyKey: (merchant.IsLegacy ? "kini-" : "kini-enr-") + application.EnrollmentNumber,
                 orderId: application.EnrollmentNumber,
                 amount: application.FeeAmount,
                 returnUrl: returnUrl,
@@ -125,6 +148,14 @@ namespace TalentSphereAPI.Services
                 PaymentId = session.PaymentId,
                 CheckoutUrl = session.CheckoutUrl,
             };
+        }
+
+        public async Task<bool> IsYoupiAvailableAsync(int enrollmentId, string? token, CancellationToken ct = default)
+        {
+            var application = await LoadAuthorizedAsync(enrollmentId, token, tracking: false, ct);
+            if (_youpi == null || _youpiMerchants == null) return false;
+            var merchant = await _youpiMerchants.ResolveAsync(application.OrganizationId, ct);
+            return merchant != null && await _youpi.IsMerchantAcceptingPaymentsAsync(merchant.Credentials.MerchantId, ct);
         }
 
         // =========================================================
@@ -152,7 +183,8 @@ namespace TalentSphereAPI.Services
                 .Include(c => c.Organization)
                 .FirstOrDefaultAsync(c =>
                     c.CourseId == dto.CourseId &&
-                    c.Status && c.IsPublic && !c.IsArchived, ct)
+                    c.Status && c.IsPublic && !c.IsArchived &&
+                    c.Organization.Status == OrganizationStatus.Active, ct)
                 ?? throw new EnrollmentWorkflowException(404, "COURSE_NOT_FOUND",
                     "This course is not available for enrollment.");
 

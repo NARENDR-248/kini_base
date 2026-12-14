@@ -20,6 +20,11 @@ namespace TalentSphereAPI.Models
         [MaxLength(1000)]
         public string? Description { get; set; }
 
+        // Mandatory topics must be covered before the module can be marked fully completed.
+        public bool IsMandatory { get; set; } = true;
+
+        public bool IsArchived { get; set; }
+
         public CourseModule Module { get; set; } = null!;
 
         public ICollection<CourseLesson> Lessons { get; set; }

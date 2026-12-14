@@ -28,6 +28,7 @@ it('resolves HR display codes to directory IDs and submits the selected employee
   fireEvent.change(select, { target: { value: '42' } })
   fireEvent.change(screen.getByLabelText('Date *'), { target: { value: '2026-11-13' } })
   fireEvent.change(screen.getByRole('combobox', { name: 'Status' }), { target: { value: 'Pending' } })
+  fireEvent.change(screen.getByLabelText(/^Reason/), { target: { value: 'Biometric missed' } })
   fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }))
-  await waitFor(() => expect(apiClient.request).toHaveBeenCalledWith(expect.objectContaining({ method: 'POST', url: '/api/hr/attendance/mark', data: expect.objectContaining({ employeeId: '42' }) })))
+  await waitFor(() => expect(apiClient.request).toHaveBeenCalledWith(expect.objectContaining({ method: 'POST', url: '/api/hr/attendance/mark', data: expect.objectContaining({ employeeId: '42', reason: 'Biometric missed' }) })))
 })

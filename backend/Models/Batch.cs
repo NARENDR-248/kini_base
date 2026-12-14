@@ -71,6 +71,10 @@ namespace TalentSphereAPI.Models
         public BatchStatus Status { get; set; }
             = BatchStatus.Upcoming;
 
+        // The approved syllabus version this batch is taught against (null = the course's
+        // latest published version; pinned when the first class report is submitted).
+        public int? SyllabusVersionId { get; set; }
+
         public DateTime CreatedDate { get; set; }
             = DateTime.UtcNow;
 

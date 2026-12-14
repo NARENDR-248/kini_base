@@ -1,0 +1,119 @@
+/*
+ * Layout branding, two sources that never mix:
+ * - Super Admin platform branding (Settings → Branding → "Apply to the Super Admin layout"): the Super Admin
+ *   layout with data-platform-theme="on" (usePlatformTheme).
+ * - Institute portal branding (Organization Settings → Portal Branding): Organization, Mentor, Student and
+ *   Employee layouts with data-org-theme="on" (shared/theme/organizationBranding.js). Each signed-in user
+ *   only ever receives their own institute's colours.
+ * Both set the same --pb-* variables (themeVariables in shared/theme/platformTheme.js).
+ *
+ * Original note on the Super Admin theme:
+ * Active only on the Super Admin layout when it carries data-platform-theme="on"; the --pb-* variables are
+ * set there by usePlatformTheme from the saved branding. Organization, mentor, student and employee portals
+ * never get the attribute, so their themes are untouched. Loaded last so it wins over the shared
+ * !important sidebar rules in brand-theme.css.
+ */
+
+html body :is([data-dashboard-role="super-admin"][data-platform-theme="on"], [data-dashboard-role][data-org-theme="on"]) {
+  --brand-navy: var(--pb-sidebar);
+  --brand-navy-dark: var(--pb-sidebar);
+  --brand-orange: var(--pb-primary);
+  --brand-orange-hover: var(--pb-primary-hover);
+  --brand-orange-soft: var(--pb-primary-soft);
+}
+
+/* Page background (light mode only; dark mode keeps its own surfaces). */
+html:not(.dark) body :is([data-dashboard-role="super-admin"][data-platform-theme="on"], [data-dashboard-role][data-org-theme="on"]),
+html:not(.dark) body :is([data-dashboard-role="super-admin"][data-platform-theme="on"], [data-dashboard-role][data-org-theme="on"]) main {
+  background-color: var(--pb-background) !important;
+  --brand-page: var(--pb-background);
+  --app-background: var(--pb-background);
+}
+
+/* ---------- Sidebar ---------- */
+html body :is([data-dashboard-role="super-admin"][data-platform-theme="on"], [data-dashboard-role][data-org-theme="on"]) aside[data-ui="dashboard-sidebar"] {
+  background: var(--pb-sidebar) !important;
+  border-color: var(--pb-sidebar-border) !important;
+  color: var(--pb-on-sidebar);
+}
+
+html body :is([data-dashboard-role="super-admin"][data-platform-theme="on"], [data-dashboard-role][data-org-theme="on"]) aside[data-ui="dashboard-sidebar"] nav [class*="tracking-[0.16em]"] {
+  color: var(--pb-on-sidebar) !important;
+}
+
+html body :is([data-dashboard-role="super-admin"][data-platform-theme="on"], [data-dashboard-role][data-org-theme="on"]) aside[data-ui="dashboard-sidebar"] .mentor-sidebar-item {
+  color: var(--pb-on-sidebar-muted) !important;
+}
+
+html body :is([data-dashboard-role="super-admin"][data-platform-theme="on"], [data-dashboard-role][data-org-theme="on"]) aside[data-ui="dashboard-sidebar"] .mentor-sidebar-item:hover {
+  background: var(--pb-sidebar-hover) !important;
+  color: var(--pb-on-sidebar) !important;
+}
+
+html body :is([data-dashboard-role="super-admin"][data-platform-theme="on"], [data-dashboard-role][data-org-theme="on"]) aside[data-ui="dashboard-sidebar"] a[aria-current="page"],
+html body :is([data-dashboard-role="super-admin"][data-platform-theme="on"], [data-dashboard-role][data-org-theme="on"]) aside[data-ui="dashboard-sidebar"] .active {
+  background: transparent !important;
+  color: inherit !important;
+}
+
+/* The active menu item (the Sidebar marks it with the bg-[#F39924] utility). */
+html body :is([data-dashboard-role="super-admin"][data-platform-theme="on"], [data-dashboard-role][data-org-theme="on"]) aside[data-ui="dashboard-sidebar"] .mentor-sidebar-item[class*="bg-[#F39924]"],
+html body :is([data-dashboard-role="super-admin"][data-platform-theme="on"], [data-dashboard-role][data-org-theme="on"]) aside[data-ui="dashboard-sidebar"] a[aria-current="page"] > .mentor-sidebar-item {
+  background: var(--pb-active) !important;
+  color: var(--pb-on-active) !important;
+  box-shadow: none !important;
+}
+
+html body :is([data-dashboard-role="super-admin"][data-platform-theme="on"], [data-dashboard-role][data-org-theme="on"]) aside[data-ui="dashboard-sidebar"] .mentor-sidebar-item[class*="bg-[#F39924]"] :is(svg, span),
+html body :is([data-dashboard-role="super-admin"][data-platform-theme="on"], [data-dashboard-role][data-org-theme="on"]) aside[data-ui="dashboard-sidebar"] a[aria-current="page"] > .mentor-sidebar-item :is(svg, span) {
+  color: var(--pb-on-active) !important;
+}
+
+/* ---------- Header accents ---------- */
+html body :is([data-dashboard-role="super-admin"][data-platform-theme="on"], [data-dashboard-role][data-org-theme="on"]) [data-ui="dashboard-header"] {
+  box-shadow: inset 0 -3px 0 var(--pb-accent) !important;
+}
+
+html body :is([data-dashboard-role="super-admin"][data-platform-theme="on"], [data-dashboard-role][data-org-theme="on"]) [data-ui="dashboard-header"] [class*="bg-[#f39924]"] {
+  background: var(--pb-accent) !important;
+  border-color: var(--pb-secondary) !important;
+  color: var(--pb-on-accent) !important;
+}
+
+html body :is([data-dashboard-role="super-admin"][data-platform-theme="on"], [data-dashboard-role][data-org-theme="on"]) [data-ui="dashboard-header"] :is(button, a):hover {
+  background-color: var(--pb-primary-soft) !important;
+}
+
+/* ---------- Primary buttons, selected tabs, links and highlights (page content) ---------- */
+html body :is([data-dashboard-role="super-admin"][data-platform-theme="on"], [data-dashboard-role][data-org-theme="on"]) main :is(.bg-orange-500, [class*="bg-[#F39924]"], [class*="bg-[#f39924]"]) {
+  background-color: var(--pb-primary) !important;
+  color: var(--pb-on-primary) !important;
+  border-color: transparent !important;
+}
+
+html body :is([data-dashboard-role="super-admin"][data-platform-theme="on"], [data-dashboard-role][data-org-theme="on"]) main :is(.hover\:bg-orange-600:hover, [class*="hover:bg-[#d97f0d]"]:hover) {
+  background-color: var(--pb-primary-hover) !important;
+}
+
+html body :is([data-dashboard-role="super-admin"][data-platform-theme="on"], [data-dashboard-role][data-org-theme="on"]) main [role="tab"][aria-selected="true"][class*="bg-["] {
+  background-color: var(--pb-secondary) !important;
+  color: var(--pb-on-secondary) !important;
+}
+
+html body :is([data-dashboard-role="super-admin"][data-platform-theme="on"], [data-dashboard-role][data-org-theme="on"]) main a[class*="text-blue-"]:not([class*="bg-"]),
+html body :is([data-dashboard-role="super-admin"][data-platform-theme="on"], [data-dashboard-role][data-org-theme="on"]) main a[class*="text-orange-"]:not([class*="bg-"]) {
+  color: var(--pb-link) !important;
+}
+
+html body :is([data-dashboard-role="super-admin"][data-platform-theme="on"], [data-dashboard-role][data-org-theme="on"]) main :is(.text-orange-500, .text-orange-600) {
+  color: var(--pb-link) !important;
+}
+
+html body :is([data-dashboard-role="super-admin"][data-platform-theme="on"], [data-dashboard-role][data-org-theme="on"]) :is(input[type="checkbox"], input[type="radio"]) {
+  accent-color: var(--pb-primary);
+}
+
+html body :is([data-dashboard-role="super-admin"][data-platform-theme="on"], [data-dashboard-role][data-org-theme="on"]) :is(input, select, textarea):focus {
+  border-color: var(--pb-primary) !important;
+  box-shadow: 0 0 0 3px var(--pb-primary-soft) !important;
+}

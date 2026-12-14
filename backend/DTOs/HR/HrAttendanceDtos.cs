@@ -122,6 +122,9 @@
 
     public class HrMarkAttendanceDto
     {
+        /// <summary>HRMS Phase 2 (D5): why HR marks the day by hand (3–500 characters). Written to the change log.</summary>
+        public string? Reason { get; set; }
+
         public string EmployeeId { get; set; } = string.Empty;
 
         public DateOnly Date { get; set; }
@@ -140,6 +143,9 @@
 
     public class HrUpdateAttendanceDto
     {
+        /// <summary>HRMS Phase 2 (D5): why HR changes the record (3–500 characters). Written to the change log.</summary>
+        public string? Reason { get; set; }
+
         public string Status { get; set; } = string.Empty;
 
         public string? CheckIn { get; set; }

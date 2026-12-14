@@ -32,6 +32,23 @@ namespace TalentSphereAPI.Services
         public string Status { get; set; } = string.Empty;
     }
 
+    public class FinancePeriodDto
+    {
+        public DateTime From { get; set; }
+        public DateTime ToExclusive { get; set; }
+        /// <summary>Verified UPI payments plus manual-invoice payments dated in the period.</summary>
+        public decimal Collected { get; set; }
+        public decimal UpiCollected { get; set; }
+        public int VerifiedPayments { get; set; }
+        public decimal InvoiceCollected { get; set; }
+        public int InvoicesPaid { get; set; }
+        /// <summary>UPI proofs submitted in the period and still waiting for verification (not revenue).</summary>
+        public decimal PendingVerificationAmount { get; set; }
+        public int PendingVerificationPayments { get; set; }
+        public int RejectedPayments { get; set; }
+        public string Currency { get; set; } = "INR";
+    }
+
     public class FinanceSummaryDto
     {
         public decimal TotalCollected { get; set; }
@@ -52,6 +69,12 @@ namespace TalentSphereAPI.Services
     public interface IFinanceOverviewService
     {
         Task<FinanceSummaryDto> GetSummaryAsync(int organizationId, CancellationToken ct = default);
+
+        /// <summary>
+        /// Money in one period, by the same rules as GetSummaryAsync: verified UPI payments by their verification date,
+        /// manual invoices by their payment date, pending and rejected UPI proofs by submission / review date.
+        /// </summary>
+        Task<FinancePeriodDto> GetPeriodAsync(int organizationId, DateTime fromUtc, DateTime toExclusiveUtc, CancellationToken ct = default);
     }
 
     /// <summary>
@@ -88,6 +111,43 @@ namespace TalentSphereAPI.Services
             _context = context;
         }
 
+        /// <summary>Invoices entered by the organization (not the automatic INV-{EnrollmentNumber} ones, which are the UPI money).</summary>
+        private IQueryable<TalentSphereAPI.Models.Invoice> ManualInvoices(int organizationId) =>
+            _context.Invoices.AsNoTracking()
+                .Where(i => i.OrganizationId == organizationId && !i.IsDeleted)
+                .Where(i => !_context.CourseEnrollments.Any(e =>
+                    e.OrganizationId == organizationId && i.InvoiceNumber == "INV-" + e.EnrollmentNumber));
+
+        public async Task<FinancePeriodDto> GetPeriodAsync(int organizationId, DateTime fromUtc, DateTime toExclusiveUtc, CancellationToken ct = default)
+        {
+            var upi = _context.CoursePayments.AsNoTracking().Where(p => p.CourseEnrollment.OrganizationId == organizationId);
+            var verified = await upi
+                .Where(p => p.Status == EnrollmentPaymentStatus.Verified && (p.ReviewedAt ?? p.SubmittedAt) >= fromUtc && (p.ReviewedAt ?? p.SubmittedAt) < toExclusiveUtc)
+                .GroupBy(p => 1).Select(g => new { Count = g.Count(), Amount = g.Sum(p => p.Amount) }).FirstOrDefaultAsync(ct);
+            var pending = await upi
+                .Where(p => p.Status == EnrollmentPaymentStatus.PendingVerification && p.SubmittedAt >= fromUtc && p.SubmittedAt < toExclusiveUtc)
+                .GroupBy(p => 1).Select(g => new { Count = g.Count(), Amount = g.Sum(p => p.Amount) }).FirstOrDefaultAsync(ct);
+            var rejected = await upi
+                .CountAsync(p => p.Status == EnrollmentPaymentStatus.Rejected && (p.ReviewedAt ?? p.SubmittedAt) >= fromUtc && (p.ReviewedAt ?? p.SubmittedAt) < toExclusiveUtc, ct);
+            var invoices = await ManualInvoices(organizationId)
+                .Where(i => i.Status != InvoiceStatus.Cancelled && i.Status != InvoiceStatus.Draft && i.Status != InvoiceStatus.Refunded)
+                .Where(i => i.PaidAmount > 0 && (i.PaidDate ?? i.IssueDate) >= fromUtc && (i.PaidDate ?? i.IssueDate) < toExclusiveUtc)
+                .Select(i => i.PaidAmount).ToListAsync(ct);
+            return new FinancePeriodDto
+            {
+                From = fromUtc,
+                ToExclusive = toExclusiveUtc,
+                UpiCollected = verified?.Amount ?? 0,
+                VerifiedPayments = verified?.Count ?? 0,
+                InvoiceCollected = invoices.Sum(),
+                InvoicesPaid = invoices.Count,
+                Collected = (verified?.Amount ?? 0) + invoices.Sum(),
+                PendingVerificationAmount = pending?.Amount ?? 0,
+                PendingVerificationPayments = pending?.Count ?? 0,
+                RejectedPayments = rejected,
+            };
+        }
+
         public async Task<FinanceSummaryDto> GetSummaryAsync(int organizationId, CancellationToken ct = default)
         {
             var now = DateTime.UtcNow;
@@ -105,10 +165,7 @@ namespace TalentSphereAPI.Services
             int UpiCount(EnrollmentPaymentStatus s) => upiTotals.Where(t => t.Status == s).Sum(t => t.Count);
 
             // ---- Invoices entered by the organization (not the automatic UPI ones) ----
-            var manualInvoices = _context.Invoices.AsNoTracking()
-                .Where(i => i.OrganizationId == organizationId && !i.IsDeleted)
-                .Where(i => !_context.CourseEnrollments.Any(e =>
-                    e.OrganizationId == organizationId && i.InvoiceNumber == "INV-" + e.EnrollmentNumber));
+            var manualInvoices = ManualInvoices(organizationId);
 
             var invoiceRows = await manualInvoices
                 .Where(i => i.Status != InvoiceStatus.Cancelled && i.Status != InvoiceStatus.Draft && i.Status != InvoiceStatus.Refunded)

@@ -80,6 +80,9 @@ export const toLiveClassRequest = (input = {}) => {
     meetingLink: meetingLink == null ? undefined : String(meetingLink).trim(),
     meetingPassword: input.meetingPassword ?? input.password ?? null,
     recordingEnabled: Boolean(input.recordingEnabled),
+    // Module progress: Regular (delivers the syllabus) or Revision, and the planned topic.
+    ...(input.classType ? { classType: String(input.classType) } : {}),
+    ...(input.topicId != null && input.topicId !== '' && Number(input.topicId) > 0 ? { topicId: Number(input.topicId) } : {}),
   };
 };
 

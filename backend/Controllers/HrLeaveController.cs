@@ -165,6 +165,13 @@ namespace TalentSphereAPI.Controllers
                     await _service.ApproveAsync(
                         leaveId));
             }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new
+                {
+                    error = new { code = "SELF_APPROVAL", message = ex.Message }
+                });
+            }
             catch (KeyNotFoundException ex)
             {
                 return NotFound(new
@@ -206,6 +213,13 @@ namespace TalentSphereAPI.Controllers
                     await _service.RejectAsync(
                         leaveId,
                         dto.RejectionReason));
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new
+                {
+                    error = new { code = "SELF_APPROVAL", message = ex.Message }
+                });
             }
             catch (ArgumentException ex)
             {

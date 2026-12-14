@@ -19,6 +19,7 @@ import "@styles/kini-mentor-v15.css";
 import "@styles/kini-org-v16.css";
 import "@styles/kini-mentor-v17.css";
 import "@styles/hr-sidebar.css";
+import "@styles/platform-theme.css"; // Super Admin branding; must load last
 
 
 ReactDOM.createRoot(document.getElementById("root")).render(

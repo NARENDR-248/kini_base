@@ -24,6 +24,13 @@ export function scoreDistribution(results) {
   })
   return ['0–20', '21–40', '41–60', '61–80', '81–100'].map((label, index) => ({ label, count: counts[index] }))
 }
+// Y axis for a count chart: whole-number ticks from 0 up to the smallest step multiple that covers the largest count.
+export function distributionAxis(counts) {
+  const top = Math.max(0, ...counts.filter(value => Number.isFinite(value)))
+  const step = Math.max(1, Math.ceil(top / 4))
+  const max = Math.max(step, step * Math.ceil(top / step))
+  return { max, ticks: Array.from({ length: max / step + 1 }, (_, index) => max - index * step) }
+}
 export function normalizeAssessmentStudentResults(response, assessmentId) {
   const value = envelope(response)
   if (!value || String(value.assessmentId) !== String(assessmentId) || !Array.isArray(value.students)) throw new Error('The results response does not match the selected assessment contract.')

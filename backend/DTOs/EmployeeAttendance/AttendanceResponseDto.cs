@@ -15,5 +15,7 @@
         public DateTime? CheckOut { get; set; }
 
         public decimal WorkingHours { get; set; }
+        public string Status { get; set; } = string.Empty;
+        public bool IsLateCheckout { get; set; }
     }
 }

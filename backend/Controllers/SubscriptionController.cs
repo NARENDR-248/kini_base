@@ -1,12 +1,18 @@
-﻿using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
 using TalentSphereAPI.DTOs.Subscriptions;
 using TalentSphereAPI.Services;
+using TalentSphereAPI.Services.Access;
 
 namespace TalentSphereAPI.Controllers
 
 {
 
     [Route("api/v1/subscriptions")]
+
+    // Platform billing data: Super Admin only (an organization's own plan view comes in Phase 3).
+
+    [Authorize(Roles = "SuperAdmin")]
 
     [ApiController]
 
@@ -26,6 +32,7 @@ namespace TalentSphereAPI.Controllers
 
         // GET: api/v1/subscriptions
 
+        [PlatformPermission(PlatformPermissionCodes.SubscriptionsView)]
         [HttpGet]
 
         public async Task<IActionResult> GetAll()
@@ -40,6 +47,7 @@ namespace TalentSphereAPI.Controllers
 
         // GET: api/v1/subscriptions/{id}
 
+        [PlatformPermission(PlatformPermissionCodes.SubscriptionsView)]
         [HttpGet("{id}")]
 
         public async Task<IActionResult> GetById(int id)
@@ -64,6 +72,7 @@ namespace TalentSphereAPI.Controllers
 
         // POST: api/v1/subscriptions
 
+        [PlatformPermission(PlatformPermissionCodes.SubscriptionsManage)]
         [HttpPost]
 
         public async Task<IActionResult> Create(CreateSubscriptionDto dto)
@@ -84,6 +93,7 @@ namespace TalentSphereAPI.Controllers
 
         // PUT: api/v1/subscriptions/{id}
 
+        [PlatformPermission(PlatformPermissionCodes.SubscriptionsManage)]
         [HttpPut("{id}")]
 
         public async Task<IActionResult> Update(int id, UpdateSubscriptionDto dto)
@@ -114,6 +124,7 @@ namespace TalentSphereAPI.Controllers
 
         // DELETE: api/v1/subscriptions/{id}
 
+        [PlatformPermission(PlatformPermissionCodes.SubscriptionsManage)]
         [HttpDelete("{id}")]
 
         public async Task<IActionResult> Delete(int id)

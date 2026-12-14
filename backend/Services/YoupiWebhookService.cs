@@ -20,7 +20,12 @@ namespace TalentSphereAPI.Services
 
     public interface IYoupiWebhookService
     {
+        /// <summary>Legacy single student merchant (Youpi:WebhookSecret), only for Youpi:OrganizationId.</summary>
         Task<YoupiWebhookResult> HandleAsync(string rawBody, string? signature, string? signatureV2, string? timestamp, CancellationToken ct = default);
+
+        /// <summary>An institute's own merchant, identified by its webhook route key and verified with its own secret.</summary>
+        Task<YoupiWebhookResult> HandleOrganizationAsync(string routeKey, string rawBody, string? signature, string? signatureV2, string? timestamp, CancellationToken ct = default)
+            => Task.FromResult(YoupiWebhookResult.Rejected);
     }
 
     /// <summary>
@@ -40,62 +45,55 @@ namespace TalentSphereAPI.Services
         private readonly INotificationService _notificationService;
         private readonly YoupiOptions _options;
         private readonly ILogger<YoupiWebhookService> _logger;
+        private readonly IOrganizationYoupiMerchantResolver? _merchants;
 
         public YoupiWebhookService(
             ApplicationDbContext context,
             INotificationService notificationService,
             IOptions<YoupiOptions> options,
-            ILogger<YoupiWebhookService> logger)
+            ILogger<YoupiWebhookService> logger,
+            IOrganizationYoupiMerchantResolver? merchants = null)
         {
             _context = context;
             _notificationService = notificationService;
             _options = options.Value;
             _logger = logger;
+            _merchants = merchants;
         }
 
         public async Task<YoupiWebhookResult> HandleAsync(
             string rawBody, string? signature, string? signatureV2, string? timestamp, CancellationToken ct = default)
         {
-            if (string.IsNullOrWhiteSpace(_options.WebhookSecret))
+            var evt = Authenticate(_options.WebhookSecret, _options.WebhookMaxAgeMinutes, rawBody, signature, signatureV2, timestamp, _logger);
+            if (evt == null) return YoupiWebhookResult.Rejected;
+
+            // The legacy merchant collects into ONE institute's account; never record for another.
+            if (_options.OrganizationId is not int organizationId)
             {
-                _logger.LogWarning("YOUPI webhook received but Youpi:WebhookSecret is not configured");
+                _logger.LogWarning("YOUPI legacy webhook {Event} for order {OrderId} ignored: Youpi:OrganizationId is not set", evt.Event, evt.OrderId);
+                return YoupiWebhookResult.Accepted;
+            }
+            return await RecordAsync(evt, organizationId, ct);
+        }
+
+        public async Task<YoupiWebhookResult> HandleOrganizationAsync(
+            string routeKey, string rawBody, string? signature, string? signatureV2, string? timestamp, CancellationToken ct = default)
+        {
+            var target = _merchants == null ? null : await _merchants.ResolveWebhookAsync(routeKey, ct);
+            if (target == null)
+            {
+                _logger.LogWarning("YOUPI webhook for an unknown or disabled institute route rejected");
                 return YoupiWebhookResult.Rejected;
             }
+            var evt = Authenticate(target.Value.WebhookSecret, _options.WebhookMaxAgeMinutes, rawBody, signature, signatureV2, timestamp, _logger);
+            if (evt == null) return YoupiWebhookResult.Rejected;
+            return await RecordAsync(evt, target.Value.OrganizationId, ct);
+        }
 
-            if (!SignatureMatches(_options.WebhookSecret, rawBody, signature))
-            {
-                _logger.LogWarning("YOUPI webhook rejected: bad signature");
-                return YoupiWebhookResult.Rejected;
-            }
-
-            // The timestamped signature, when sent, must also match, and the delivery must be recent.
-            if (!string.IsNullOrEmpty(timestamp))
-            {
-                if (!string.IsNullOrEmpty(signatureV2) && !SignatureMatches(_options.WebhookSecret, timestamp + "." + rawBody, signatureV2))
-                {
-                    _logger.LogWarning("YOUPI webhook rejected: bad timestamped signature");
-                    return YoupiWebhookResult.Rejected;
-                }
-                if (!long.TryParse(timestamp, NumberStyles.Integer, CultureInfo.InvariantCulture, out var ms) ||
-                    Math.Abs((DateTimeOffset.UtcNow - DateTimeOffset.FromUnixTimeMilliseconds(ms)).TotalMinutes) > _options.WebhookMaxAgeMinutes)
-                {
-                    _logger.LogWarning("YOUPI webhook rejected: timestamp outside the allowed window");
-                    return YoupiWebhookResult.Rejected;
-                }
-            }
-
-            YoupiEvent evt;
-            try
-            {
-                evt = YoupiEvent.Parse(rawBody);
-            }
-            catch (JsonException)
-            {
-                _logger.LogWarning("YOUPI webhook rejected: body is not JSON");
-                return YoupiWebhookResult.Rejected;
-            }
-
-            if (!DetectionEvents.Contains(evt.Event) || !string.Equals(evt.Method, "UPI", StringComparison.OrdinalIgnoreCase))
+        /// <summary>Records a verified detection for an enrollment of THIS organization only.</summary>
+        private async Task<YoupiWebhookResult> RecordAsync(YoupiWebhookEvent evt, int organizationId, CancellationToken ct)
+        {
+            if (!IsUpiDetection(evt))
             {
                 _logger.LogInformation("YOUPI webhook {Event} ({Method}) for order {OrderId} ignored", evt.Event, evt.Method, evt.OrderId);
                 return YoupiWebhookResult.Accepted;
@@ -111,11 +109,12 @@ namespace TalentSphereAPI.Services
             var application = await _context.CourseEnrollments
                 .Include(a => a.Course)
                 .Include(a => a.Payments)
-                .FirstOrDefaultAsync(a => a.EnrollmentNumber == evt.OrderId, ct);
+                .FirstOrDefaultAsync(a => a.EnrollmentNumber == evt.OrderId && a.OrganizationId == organizationId, ct);
 
             if (application == null)
             {
-                _logger.LogWarning("YOUPI {Event} for unknown order {OrderId}; ignored", evt.Event, evt.OrderId);
+                // Unknown, or an enrollment of another institute: this merchant's money is not theirs.
+                _logger.LogWarning("YOUPI {Event} for order {OrderId} not found for organization {OrganizationId}; ignored", evt.Event, evt.OrderId, organizationId);
                 return YoupiWebhookResult.Accepted;
             }
 
@@ -147,7 +146,8 @@ namespace TalentSphereAPI.Services
                 return YoupiWebhookResult.Accepted;
             }
 
-            if (await _context.CoursePayments.AsNoTracking().AnyAsync(p => p.UtrNumber == utr, ct))
+            if (await _context.CoursePayments.AsNoTracking().AnyAsync(p => p.UtrNumber == utr, ct) ||
+                await _context.SubscriptionPayments.AsNoTracking().AnyAsync(p => p.ActiveUtrKey == utr, ct))
             {
                 _logger.LogWarning("YOUPI {Event} for {OrderId}: UTR already used by another enrollment; not recorded", evt.Event, evt.OrderId);
                 return YoupiWebhookResult.Accepted;
@@ -206,6 +206,56 @@ namespace TalentSphereAPI.Services
             return YoupiWebhookResult.Accepted;
         }
 
+        /// <summary>True for the events that report money seen on the receiving account.</summary>
+        public static bool IsUpiDetection(YoupiWebhookEvent evt) =>
+            DetectionEvents.Contains(evt.Event) && string.Equals(evt.Method, "UPI", StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// Verifies a delivery with one merchant's webhook secret (signature, optional timestamped
+        /// signature, freshness) and parses it. Null when it must be refused.
+        /// </summary>
+        public static YoupiWebhookEvent? Authenticate(string? secret, int maxAgeMinutes, string rawBody,
+            string? signature, string? signatureV2, string? timestamp, ILogger logger)
+        {
+            if (string.IsNullOrWhiteSpace(secret))
+            {
+                logger.LogWarning("YOUPI webhook received but its webhook secret is not configured");
+                return null;
+            }
+
+            if (!SignatureMatches(secret, rawBody, signature))
+            {
+                logger.LogWarning("YOUPI webhook rejected: bad signature");
+                return null;
+            }
+
+            // The timestamped signature, when sent, must also match, and the delivery must be recent.
+            if (!string.IsNullOrEmpty(timestamp))
+            {
+                if (!string.IsNullOrEmpty(signatureV2) && !SignatureMatches(secret, timestamp + "." + rawBody, signatureV2))
+                {
+                    logger.LogWarning("YOUPI webhook rejected: bad timestamped signature");
+                    return null;
+                }
+                if (!long.TryParse(timestamp, NumberStyles.Integer, CultureInfo.InvariantCulture, out var ms) ||
+                    Math.Abs((DateTimeOffset.UtcNow - DateTimeOffset.FromUnixTimeMilliseconds(ms)).TotalMinutes) > maxAgeMinutes)
+                {
+                    logger.LogWarning("YOUPI webhook rejected: timestamp outside the allowed window");
+                    return null;
+                }
+            }
+
+            try
+            {
+                return YoupiWebhookEvent.Parse(rawBody);
+            }
+            catch (JsonException)
+            {
+                logger.LogWarning("YOUPI webhook rejected: body is not JSON");
+                return null;
+            }
+        }
+
         /// <summary>Constant-time check of "sha256=&lt;hex&gt;" against HMAC-SHA256(secret, payload).</summary>
         public static bool SignatureMatches(string secret, string payload, string? header)
         {
@@ -221,9 +271,12 @@ namespace TalentSphereAPI.Services
             return CryptographicOperations.FixedTimeEquals(expected, presentedBytes);
         }
 
-        private sealed record YoupiEvent(string Event, string? Method, string? OrderId, string? Utr, long AmountPaise, DateTime? CompletedAt)
-        {
-            public static YoupiEvent Parse(string json)
+    }
+
+    /// <summary>The fields Kini uses from a YOUPI webhook body.</summary>
+    public sealed record YoupiWebhookEvent(string Event, string? Method, string? OrderId, string? Utr, long AmountPaise, DateTime? CompletedAt, string? PaymentId)
+    {
+            public static YoupiWebhookEvent Parse(string json)
             {
                 using var doc = JsonDocument.Parse(json);
                 var r = doc.RootElement;
@@ -244,8 +297,7 @@ namespace TalentSphereAPI.Services
                 DateTime? completed = DateTime.TryParse(Str("completedAt"), CultureInfo.InvariantCulture,
                     DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var c) ? c : null;
 
-                return new YoupiEvent(Str("event") ?? string.Empty, Str("method"), Str("orderId"), Str("utr"), paise, completed);
+                return new YoupiWebhookEvent(Str("event") ?? string.Empty, Str("method"), Str("orderId"), Str("utr"), paise, completed, Str("paymentId"));
             }
-        }
     }
 }

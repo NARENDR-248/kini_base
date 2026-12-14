@@ -12,7 +12,7 @@ import { normalizeLiveClassList } from "@features/live-classes/utils/liveClassMa
 import { toast } from "sonner";
 import { getMentorDashboardBatches, getMentorDashboardCourseSyllabus, getMentorDashboardCourses, getMentorDashboardStudents } from "@shared/services/mentorService";
 import { batchService } from "@shared/services/batchService";
-import { courseMaterialService } from "@shared/services/courseMaterialService";
+import { courseMaterialService, coursePdfErrorMessage, pdfFileName } from "@shared/services/courseMaterialService";
 import { courseService } from "@shared/services/courseService";
 import { getApiErrorMessage } from "@shared/services/apiServices";
 import tutorService from "@shared/services/tutorService";
@@ -245,7 +245,7 @@ export default function MentorCourses() {
   };
   const openMaterial = async (material, download = false) => {
     if (!material?.resourceUrl && !material?.courseId) {
-      toast.error("File URL is unavailable.");
+      toast.error("This material has no uploaded file.");
       return;
     }
     const preview = download ? null : window.open("", "_blank");
@@ -253,38 +253,27 @@ export default function MentorCourses() {
     const materialId = material.materialId ?? material.id ?? material.courseId;
     if (download) setDownloadingId(materialId);
     try {
-      // Fetch through the authenticated API client. Opening resourceUrl directly
-      // makes relative values such as /coursepdfs/... fall through to the SPA
-      // router and display the application's 404 page.
-      const blob = await courseMaterialService.file(material);
+      // Fetched through the authenticated, organization-scoped course endpoint. Opening
+      // resourceUrl directly would fall through to the SPA router (404 page).
       if (download) {
-        const filename = material.pdfFileName ?? material.fileName ?? material.title ?? "course-material";
-        triggerFileDownload(blob, /\.pdf$/i.test(filename) ? filename : `${filename}.pdf`);
-        toast.success("Course material downloaded successfully.");
-      } else if (preview && !preview.closed) {
-        const previewUrl = URL.createObjectURL(blob);
-        preview.location.href = previewUrl;
-        window.setTimeout(() => URL.revokeObjectURL(previewUrl), 60000);
-      } else if (!download) {
-        // Popup blockers can prevent the preview tab even though the file was
-        // fetched successfully. Keep the action useful in that case.
-        triggerFileDownload(blob, `${material.title ?? "course-material"}.pdf`);
-        toast.info("Preview was blocked, so the PDF was downloaded instead.");
+        const { blob, fileName } = await courseMaterialService.download(material);
+        triggerFileDownload(blob, fileName);
+        toast.success(`${fileName} downloaded.`);
+      } else {
+        const blob = await courseMaterialService.file(material);
+        if (preview && !preview.closed) {
+          const previewUrl = URL.createObjectURL(blob);
+          preview.location.href = previewUrl;
+          window.setTimeout(() => URL.revokeObjectURL(previewUrl), 60000);
+        } else {
+          // A popup blocker stopped the preview tab; the PDF was fetched, so save it instead.
+          triggerFileDownload(blob, pdfFileName(material.title));
+          toast("Preview was blocked by the browser, so the PDF was downloaded instead.");
+        }
       }
     } catch (error) {
       preview?.close();
-      let message = getApiErrorMessage(error, download ? "Unable to download this file." : "Unable to open this file.");
-      // Axios returns PDF request errors as blobs too; decode JSON error
-      // bodies so the actual server message is visible to the user.
-      if (error?.response?.data instanceof Blob) {
-        try {
-          const body = JSON.parse(await error.response.data.text());
-          message = body.message || body.detail || body.title || message;
-        } catch { /* Keep the request error when the body is not JSON. */ }
-      }
-      if (error?.response?.status === 404) message = "This course PDF is no longer available. Please upload it again.";
-      if (error?.response?.status === 403) message = "Your account does not have permission to download this course PDF.";
-      toast.error(message);
+      toast.error(coursePdfErrorMessage(error, download ? "Unable to download this file." : "Unable to open this file."));
     } finally {
       if (download) setDownloadingId(null);
     }

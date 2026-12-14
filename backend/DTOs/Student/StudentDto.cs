@@ -24,6 +24,14 @@
         public int? MentorId { get; set; }
         public string MentorName { get; set; } = string.Empty;
 
+        // Batch details for the profile's Enrollment Details card (mode, dates).
+        public string? BatchType { get; set; }
+        public DateTime? BatchStartDate { get; set; }
+        public DateTime? BatchEndDate { get; set; }
+
+        /// <summary>When the student was enrolled in this course (StudentEnrollments); detail responses only.</summary>
+        public DateTime? EnrolledAt { get; set; }
+
         public string CourseDates { get; set; } = string.Empty;
 
         public decimal Attendance { get; set; }

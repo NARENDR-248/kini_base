@@ -54,6 +54,10 @@ const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([t
  *   motionPreset    → "rise" for a fade + slight upward move (reduced motion: none)
  *   backdropClassName → replaces the default backdrop colour/blur classes
  *   onExitComplete  → called after the closing animation finishes
+ *   compact         → data-dialog sizing: 92vw wide up to 480 / 640 / 900 / 1140px (sm / md / lg / xl),
+ *                     at most 85dvh tall, 16px padding; header and footer stay fixed, the body scrolls
+ *   closeOnBackdrop → false: a click outside the dialog does nothing; it closes only through
+ *                     its own buttons or Escape (both call onClose, which may still refuse)
  */
 export default function Modal({
   open,
@@ -74,6 +78,8 @@ export default function Modal({
   motionPreset = 'default',
   backdropClassName = 'bg-black/40 backdrop-blur-sm',
   onExitComplete,
+  closeOnBackdrop = true,
+  compact = false,
 }) {
   const bodyRef = useRef(null)
   const dialogRef = useRef(null)
@@ -146,6 +152,8 @@ export default function Modal({
     xl: '88rem',
     full: '95vw',
   }
+  const compactMaxWidths = { sm: '480px', md: '640px', lg: '900px', xl: '1140px', full: '95vw' }
+  const maxWidth = (compact ? compactMaxWidths : maxWidths)[size] || (compact ? compactMaxWidths.md : maxWidths.md)
 
   const modal = (
     <AnimatePresence onExitComplete={onExitComplete}>
@@ -158,7 +166,7 @@ export default function Modal({
             animate="visible"
             exit="hidden"
             className={`absolute inset-0 ${backdropClassName}`}
-            onClick={onClose}
+            onClick={closeOnBackdrop ? onClose : undefined}
           />
 
           {/* Modal */}
@@ -172,12 +180,12 @@ export default function Modal({
             initial="hidden"
             animate="visible"
             exit="exit"
-            style={{ maxWidth: maxWidths[size] || maxWidths.md }}
+            style={compact ? { width: '92vw', maxWidth, maxHeight: '85dvh' } : { maxWidth }}
             className={`
               relative w-full max-w-full min-h-0 max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-2rem)]
               flex flex-col
               bg-white dark:bg-slate-800
-              rounded-xl shadow-floating
+              ${compact ? 'rounded-2xl' : 'rounded-xl'} shadow-floating
               border border-border
               overflow-hidden
               ${className}
@@ -186,7 +194,7 @@ export default function Modal({
             {/* Header */}
             {hero}
             {!hero && (title || showClose) && (
-              <div className={`flex items-start justify-between p-5 sm:p-6 pb-4 border-b border-border-subtle shrink-0 ${headerClassName}`}>
+              <div className={`flex items-start justify-between border-b border-border-subtle shrink-0 ${compact ? 'px-4 py-3.5 sm:px-5' : 'p-5 sm:p-6 pb-4'} ${headerClassName}`}>
                 <div className="pr-8">
                   {title && (
                     <h2 className="text-h4 text-text-primary">
@@ -217,13 +225,13 @@ export default function Modal({
             )}
 
             {/* Body */}
-            <div ref={bodyRef} className={`min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-5 ${bodyClassName}`}>
+            <div ref={bodyRef} className={`min-h-0 flex-1 overflow-y-auto overscroll-contain ${compact ? 'p-4' : 'p-4 sm:p-5'} ${bodyClassName}`}>
               {children}
             </div>
 
             {/* Footer */}
             {footer && (
-              <div className={`shrink-0 border-t border-border-subtle bg-white p-4 shadow-[0_-8px_24px_rgba(15,23,42,0.06)] dark:bg-slate-800 sm:p-5 ${footerClassName}`}>
+              <div className={`shrink-0 border-t border-border-subtle bg-white ${compact ? '' : 'p-4'} shadow-[0_-8px_24px_rgba(15,23,42,0.06)] dark:bg-slate-800 ${compact ? 'px-4 py-3' : 'sm:p-5'} ${footerClassName}`}>
                 {footer}
               </div>
             )}

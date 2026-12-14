@@ -71,6 +71,11 @@ namespace TalentSphereAPI.Services
             var assessments =
                 await _repository.GetAllAsync();
 
+            // Attempted / Passed for the list (students, not attempts; in-progress attempts aren't counted yet).
+            var stats =
+                await _repository.GetAttemptStatsAsync(
+                    assessments.Select(a => a.AssessmentId).ToList());
+
             return assessments
                 .Select(a => new AssessmentDto
                 {
@@ -110,7 +115,13 @@ namespace TalentSphereAPI.Services
                         a.EndDate,
 
                     Status =
-                        a.Status
+                        a.Status,
+
+                    Attempted =
+                        stats.TryGetValue(a.AssessmentId, out var st) ? st.Attempted : 0,
+
+                    Passed =
+                        stats.TryGetValue(a.AssessmentId, out var sp) ? sp.Passed : 0
                 })
                 .ToList();
         }
@@ -131,8 +142,16 @@ namespace TalentSphereAPI.Services
             if (assessment == null)
                 return null;
 
+            var stats =
+                await _repository.GetAttemptStatsAsync(
+                    new[] { assessment.AssessmentId });
+            stats.TryGetValue(assessment.AssessmentId, out var counts);
+
             return new AssessmentDto
             {
+                Attempted = counts.Attempted,
+                Passed = counts.Passed,
+
                 AssessmentId =
                     assessment.AssessmentId,
 

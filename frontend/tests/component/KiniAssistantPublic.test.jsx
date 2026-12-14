@@ -13,6 +13,8 @@ vi.mock('@shared/hooks/useAuth', () => ({ useAuth: () => auth }))
 vi.mock('@shared/hooks/usePermission', () => ({ default: () => ({ hasPermission: () => true }) }))
 vi.mock('@shared/services/courseService', () => ({ courseService: { getPublicCourses: vi.fn() } }))
 vi.mock('@shared/services/ai.service', () => ({ sendPrompt: vi.fn() }))
+// Visitors who are not signed in now get the institute's public assistant (PublicAssistant.test.jsx).
+vi.mock('@features/public-assistant/PublicAssistant', () => ({ default: () => <div>PUBLIC ASSISTANT</div> }))
 vi.mock('@features/kini-assistant/components/ChatWindow', async () => {
   const { useAssistantContext } = await import('@features/kini-assistant/contexts/AssistantContext')
   return { default: function SessionProbe() {
@@ -50,15 +52,16 @@ it('uses only the selected public course and never enrollment form values', asyn
   expect(payload).toContain('React')
   expect(payload).not.toMatch(/PRIVATE|SECRET|Python/)
 })
-it('clears signed-in messages when signing out', () => {
-  Object.assign(auth, { user: { id: 42 }, role: 'student', isAuthenticated: true })
+it('clears signed-in messages when signing out', async () => {
+  // Employees keep the browser-side assistant; students, mentors and organization admins use the server Copilot (KiniCopilot.test.jsx).
+  Object.assign(auth, { user: { id: 42 }, role: 'employee', isAuthenticated: true })
   const { rerender } = render(<MemoryRouter><KiniAssistant /></MemoryRouter>)
   fireEvent.click(screen.getByRole('button', { name: 'Set private message' }))
   expect(screen.getByText('PRIVATE SIGNED-IN CONTENT')).toBeInTheDocument()
   Object.assign(auth, { user: null, isAuthenticated: false })
   rerender(<MemoryRouter><KiniAssistant /></MemoryRouter>)
   expect(screen.queryByText('PRIVATE SIGNED-IN CONTENT')).not.toBeInTheDocument()
-  expect(screen.getByText(/Hi! I’m the Kini Assistant/)).toBeInTheDocument()
+  expect(await screen.findByText('PUBLIC ASSISTANT')).toBeInTheDocument()
 })
 it('offers enrollment questions and records an API failure for retry', async () => {
   const wrapper = ({ children }) => <MemoryRouter initialEntries={['/enrollment?courseId=5']}>{children}</MemoryRouter>

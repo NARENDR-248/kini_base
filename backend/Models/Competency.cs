@@ -1,4 +1,4 @@
-﻿namespace TalentSphereAPI.Models
+namespace TalentSphereAPI.Models
 
 {
 
@@ -13,6 +13,9 @@
         public string? Description { get; set; }
 
         public DateTime CreatedDate { get; set; } = DateTime.UtcNow;
+
+        /// <summary>Owning organization (Phase 3 tenant isolation). Set from the caller's token, never the request.</summary>
+        public int? OrganizationId { get; set; }
 
     }
 

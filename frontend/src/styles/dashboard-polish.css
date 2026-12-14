@@ -4729,7 +4729,10 @@ html body [data-dashboard-role="student"] .student-my-batch dl > div {
     margin-left: calc(248px * var(--ui-space)) !important;
     width: calc(100% - calc(248px * var(--ui-space))) !important;
   }
+}
 
+/* The collapsed rail's content offset applies only where the rail is shown (1024px and up). */
+@media (min-width: 1024px) {
   :is([data-dashboard-role="mentor"], [data-sidebar-design="mentor"]) .mentor-sidebar-shell.mentor-sidebar-is-collapsed
     ~ .mentor-content-shell {
     margin-left: calc(76px * var(--ui-space)) !important;
@@ -5745,9 +5748,11 @@ html.dark select.mentor-batch-status,
   min-width: calc(72px * var(--ui-space)) !important;
 }
 
-:is([data-dashboard-role="mentor"], [data-sidebar-design="mentor"]) .mentor-sidebar-shell.mentor-sidebar-is-collapsed ~ .mentor-content-shell {
-  margin-left: calc(72px * var(--ui-space)) !important;
-  width: calc(100% - calc(72px * var(--ui-space))) !important;
+@media (min-width: 1024px) {
+  :is([data-dashboard-role="mentor"], [data-sidebar-design="mentor"]) .mentor-sidebar-shell.mentor-sidebar-is-collapsed ~ .mentor-content-shell {
+    margin-left: calc(72px * var(--ui-space)) !important;
+    width: calc(100% - calc(72px * var(--ui-space))) !important;
+  }
 }
 
 :is([data-dashboard-role="mentor"], [data-sidebar-design="mentor"]) .mentor-sidebar-shell.mentor-sidebar-is-collapsed aside[data-ui="dashboard-sidebar"] .sidebar-brand-header {
@@ -5854,9 +5859,13 @@ html.dark select.mentor-batch-status,
   min-width: 88px !important;
 }
 
-:is([data-dashboard-role="mentor"], [data-sidebar-design="mentor"]) .mentor-sidebar-shell.mentor-sidebar-is-collapsed ~ .mentor-content-shell {
-  margin-left: 88px !important;
-  width: calc(100% - 88px) !important;
+/* Only where the rail is shown (the desktop sidebar is hidden below 1024px):
+   on phones and tablets the content keeps the full width. */
+@media (min-width: 1024px) {
+  :is([data-dashboard-role="mentor"], [data-sidebar-design="mentor"]) .mentor-sidebar-shell.mentor-sidebar-is-collapsed ~ .mentor-content-shell {
+    margin-left: 88px !important;
+    width: calc(100% - 88px) !important;
+  }
 }
 
 :is([data-dashboard-role="mentor"], [data-sidebar-design="mentor"]) .mentor-sidebar-shell.mentor-sidebar-is-collapsed aside[data-ui="dashboard-sidebar"] .sidebar-brand-header {

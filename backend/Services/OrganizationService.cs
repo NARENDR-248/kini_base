@@ -1,4 +1,4 @@
-﻿using Google.Apis.Auth;
+using Google.Apis.Auth;
 using TalentSphereAPI.DTOs.Organization;
 using TalentSphereAPI.Models;
 using TalentSphereAPI.Repositories;
@@ -26,9 +26,24 @@ namespace TalentSphereAPI.Services
         // ORGANIZATION REGISTRATION
         // ==========================================
 
+        public Task<string> RegisterOrganizationAsync(
+            CreateOrganizationDto dto) =>
+            RegisterOrganizationAsync(dto, createdBySuperAdmin: false);
+
+        /// <summary>
+        /// Public sign-up creates an application waiting for Super Admin approval;
+        /// a Super Admin creating the organization makes it Active at once.
+        /// </summary>
         public async Task<string> RegisterOrganizationAsync(
-            CreateOrganizationDto dto)
+            CreateOrganizationDto dto,
+            bool createdBySuperAdmin)
         {
+            if (string.IsNullOrWhiteSpace(dto.OrganizationName) || string.IsNullOrWhiteSpace(dto.Email))
+                return "Institute name and email are required.";
+
+            if (string.IsNullOrWhiteSpace(dto.Password) || dto.Password.Length < 8 || dto.Password != dto.ConfirmPassword)
+                return "Password must be at least 8 characters and match the confirmation.";
+
             var existingOrganization =
                 await _repository.GetByEmailAsync(dto.Email);
 
@@ -37,14 +52,24 @@ namespace TalentSphereAPI.Services
                 return "Organization with this email already exists.";
             }
 
+            var now = DateTime.UtcNow;
             var organization = new Organization
             {
-                OrganizationName = dto.OrganizationName,
-                Email = dto.Email,
+                OrganizationName = dto.OrganizationName.Trim(),
+                Email = dto.Email.Trim(),
                 Phone = dto.Phone,
                 Industry = dto.Industry,
                 Country = dto.Country,
                 Website = dto.Website,
+                OwnerName = dto.OwnerName?.Trim(),
+                City = dto.City?.Trim(),
+                State = dto.State?.Trim(),
+                Address = dto.Address?.Trim(),
+                GstNumber = dto.GstNumber?.Trim(),
+                CreatedDate = now,
+                Status = createdBySuperAdmin ? OrganizationStatus.Active : OrganizationStatus.PendingApproval,
+                StatusChangedAt = now,
+                ApprovedAt = createdBySuperAdmin ? now : null,
 
                 PasswordHash =
                     BCrypt.Net.BCrypt.HashPassword(
@@ -54,9 +79,12 @@ namespace TalentSphereAPI.Services
             var result =
                 await _repository.CreateAsync(organization);
 
-            return result
+            if (!result)
+                return "Organization registration failed. Please try again.";
+
+            return createdBySuperAdmin
                 ? "Organization registered successfully."
-                : "Organization registration failed. Please try again.";
+                : "Registration received. Your institute will be reviewed and you'll get an email once it is approved.";
         }
 
         // ==========================================
@@ -75,13 +103,16 @@ namespace TalentSphereAPI.Services
                     "Invalid email or password.");
             }
 
-            if (!BCrypt.Net.BCrypt.Verify(
+            if (string.IsNullOrEmpty(organization.PasswordHash) ||
+                !BCrypt.Net.BCrypt.Verify(
                     dto.Password,
                     organization.PasswordHash))
             {
                 throw new UnauthorizedAccessException(
                     "Invalid email or password.");
             }
+
+            EnsureCanSignIn(organization);
 
             var token = GenerateOrganizationToken(
                 organization);
@@ -221,6 +252,8 @@ namespace TalentSphereAPI.Services
             // GENERATE TALENTSPHERE JWT
             // ==========================================
 
+            EnsureCanSignIn(organization);
+
             var token =
                 GenerateOrganizationToken(
                     organization);
@@ -229,6 +262,13 @@ namespace TalentSphereAPI.Services
                 organization,
                 token,
                 "Google login successful.");
+        }
+
+        /// <summary>Only Active institutes sign in; an approved owner without a password uses the activation link.</summary>
+        private static void EnsureCanSignIn(Organization organization)
+        {
+            if (organization.Status != OrganizationStatus.Active)
+                throw new OrganizationAccessException(organization.Status);
         }
 
         // ==========================================

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
 import {
-  CheckCircle2, ChevronLeft, ChevronRight, Clock3, Eye, ImageOff, IndianRupee, Loader2, ReceiptText, RefreshCw, XCircle,
+  CheckCircle2, ChevronLeft, ChevronRight, Clock3, Eye, ImageOff, IndianRupee, Landmark, Loader2, ReceiptText, RefreshCw, XCircle,
 } from 'lucide-react'
 import KPI from '@/components/common/KPI'
 import Modal from '@shared/components/Modal'
@@ -55,6 +55,21 @@ function ScreenshotPreview({ paymentId }) {
   )
 }
 
+/** Shown instead of a screenshot when the YOUPI gateway detected the payment: there is no image to check. */
+function YoupiDetectedNote({ utrNumber, amount }) {
+  return (
+    <div className="grid h-full min-h-[260px] place-items-center px-6 text-center">
+      <div className="flex max-w-xs flex-col items-center gap-2">
+        <span className="grid h-11 w-11 place-items-center rounded-full bg-blue-50 text-blue-600 dark:bg-blue-500/10 dark:text-blue-300"><Landmark className="h-5 w-5" /></span>
+        <p className="text-sm font-bold text-slate-900 dark:text-white">Detected by YOUPI</p>
+        <p className="text-sm text-slate-600 dark:text-slate-300">
+          The student paid online, so there is no screenshot. Check your bank statement for UTR <span className="font-mono font-semibold">{utrNumber || '—'}</span> and {money(amount)} before verifying.
+        </p>
+      </div>
+    </div>
+  )
+}
+
 function ReviewModal({ payment, onClose, onDone }) {
   const [detail, setDetail] = useState(payment)
   const [dialog, setDialog] = useState(null)
@@ -68,6 +83,7 @@ function ReviewModal({ payment, onClose, onDone }) {
   }, [payment.id])
 
   const pending = !/verif|reject|approv/i.test(String(detail.status)) || /pending|under|unverif/i.test(String(detail.status))
+  const autoDetected = detail.detectedBy === 'YOUPI'
   const rows = [
     ['Student', detail.studentName],
     ['Email', detail.email || '—'],
@@ -76,7 +92,7 @@ function ReviewModal({ payment, onClose, onDone }) {
     ['Amount', money(detail.amount)],
     ['Expected amount', money(detail.expectedAmount)],
     ['UTR / Transaction ID', detail.utrNumber || '—'],
-    ['Method', detail.method || 'UPI'],
+    ['Method', autoDetected ? 'Online UPI · detected by YOUPI' : (detail.method || 'UPI')],
     ['Submitted', dateTime(detail.submittedAt)],
   ]
 
@@ -104,7 +120,11 @@ function ReviewModal({ payment, onClose, onDone }) {
         size="lg"
         footer={(
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-xs text-slate-500">Match the UTR and amount with your bank statement before verifying.</p>
+            <p className="text-xs text-slate-500">
+              {autoDetected
+                ? 'YOUPI saw a bank alert for this payment. Confirm the credit on your bank statement before verifying.'
+                : 'Match the UTR and amount with your bank statement before verifying.'}
+            </p>
             {pending ? (
               <div className="flex gap-2">
                 <button type="button" onClick={() => setDialog('reject')} className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-white px-4 py-2 text-sm font-semibold text-rose-700 hover:bg-rose-50 dark:border-rose-500/40 dark:bg-transparent">
@@ -122,7 +142,7 @@ function ReviewModal({ payment, onClose, onDone }) {
       >
         <div className="grid gap-5 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
           <div className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-800/50">
-            <ScreenshotPreview paymentId={detail.id} />
+            {autoDetected ? <YoupiDetectedNote utrNumber={detail.utrNumber} amount={detail.amount} /> : <ScreenshotPreview paymentId={detail.id} />}
           </div>
           <div>
             <div className="mb-3 flex items-center justify-between">

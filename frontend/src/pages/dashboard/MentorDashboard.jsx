@@ -18,6 +18,7 @@ import {
   TriangleAlert,
   Layers3,
   LineChart,
+  ListChecks,
   Plus,
   Users,
   X,
@@ -32,6 +33,7 @@ import {
   getMentorSessionIdentity,
 } from "@features/mentor/utils/mentorSessionIdentity";
 import KPI from "@/components/common/KPI";
+import MentorTeachingProgress from "@features/module-progress/components/MentorTeachingProgress";
 import "./mentor-dashboard-density.css";
 
 const teachingPlan = [
@@ -961,6 +963,20 @@ export default function MentorDashboard() {
               onClick={() => go("performance")}
             />}
         </section>
+
+        {/* Module-based teaching progress comes from the server; demo sessions have no real mentor record. */}
+        {!isDemo && (
+          <article className={panel}>
+            <SectionHeader
+              icon={ListChecks}
+              title="Module delivery"
+              subtitle="Syllabus modules assigned to you, by batch"
+              action="View classes"
+              onAction={() => go("classes")}
+            />
+            <MentorTeachingProgress onReported={() => setDashboardRefreshKey((value) => value + 1)} />
+          </article>
+        )}
 
         <section className="grid items-start gap-2 lg:grid-cols-[minmax(0,1.7fr)_minmax(320px,.8fr)]">
           <article className={panel}>

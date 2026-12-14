@@ -12,15 +12,18 @@ import {
   Hash,
   Link2,
   Layers3,
+  ListChecks,
   Lock,
   NotebookPen,
   Radio,
+  Repeat2,
   UserRound,
   Users,
   Video,
   X,
 } from "lucide-react";
 import { LIVE_CLASS_STATUS_OPTIONS } from "@features/live-classes/utils/liveClassOptions";
+import { CLASS_TYPES } from "@features/module-progress/services/moduleProgressApi";
 import "./schedule-live-class.css";
 
 const JITSI_DOMAIN = import.meta.env?.VITE_JITSI_DOMAIN || "meet.jit.si";
@@ -90,7 +93,9 @@ export default function ScheduleLiveClassDialog({ form, update, catalog, batches
   }, []);
 
   const moduleOptions = modules?.options ?? [];
-  const moduleState = !form.course ? "no-course" : modules?.status ?? "idle";
+  // Modules come from the batch's approved syllabus (the server filters them by
+  // class type and by the modules assigned to this mentor).
+  const moduleState = !form.course ? "no-course" : !form.batch ? "no-batch" : modules?.status ?? "idle";
   const allCompleted = moduleState === "ready" && Boolean(modules?.allCompleted);
   // Completion that cannot be verified is reported, not treated as "not completed".
   const completionError = moduleState === "ready" && Boolean(form.batch) && moduleOptions.length > 0 && !modules?.completionVerified
@@ -98,16 +103,22 @@ export default function ScheduleLiveClassDialog({ form, update, catalog, batches
     : "";
   const modulePlaceholder = {
     "no-course": "Select a course first",
+    "no-batch": "Select a batch first",
     loading: "Loading modules…",
     error: "Couldn't load modules",
-  }[moduleState] ?? (allCompleted ? "All modules completed for this batch" : moduleOptions.length ? "Select module" : "No modules in this course");
+  }[moduleState] ?? (allCompleted ? "All modules completed for this batch" : moduleOptions.length ? "Select module" : "No modules available");
   const selectedModule = moduleOptions.find((option) => option.value === String(form.moduleId));
   // The selected module's description sits under the dropdown, so options stay short.
   const moduleHint = moduleState === "ready" && !moduleOptions.length
-    ? "This course has no syllabus modules yet. Add one to the course syllabus before scheduling a class."
+    ? modules?.emptyReason || "This course has no syllabus modules yet. Add one to the course syllabus before scheduling a class."
     : moduleState === "error" ? modules?.error
       : allCompleted ? "Every module of this course is completed for the selected batch."
         : selectedModule?.description ?? "";
+
+  const topicOptions = selectedModule?.topics ?? [];
+  const classTypeHint = form.classType === "Revision"
+    ? "Revisits a module that is in progress or delivered. It never changes curriculum progress."
+    : "Delivers the syllabus. Modules already delivered for this batch are not offered.";
 
   const platformName = String(form.meetingPlatform || "").toLowerCase();
   const canGenerate = !platformName || platformName.includes("jitsi");
@@ -167,6 +178,11 @@ export default function ScheduleLiveClassDialog({ form, update, catalog, batches
               {batches.map((item) => <option key={idOf(item)} value={idOf(item)}>{nameOf(item)}</option>)}
             </select>
           </Row>
+          <Row icon={Repeat2} tone="orange" label="Class Type" required error={errors.classType} hint={classTypeHint}>
+            <select required value={form.classType || "Regular"} onChange={(event) => update("classType", event.target.value)} className={field}>
+              {CLASS_TYPES.map((type) => <option key={type.value} value={type.value}>{type.label}</option>)}
+            </select>
+          </Row>
           <Row icon={Layers3} tone="purple" label="Module" required error={errors.moduleId || completionError} hint={moduleHint}>
             <select
               value={form.moduleId}
@@ -178,6 +194,12 @@ export default function ScheduleLiveClassDialog({ form, update, catalog, batches
             >
               <option value="">{modulePlaceholder}</option>
               {moduleOptions.map((option) => <option key={option.value} value={option.value} disabled={Boolean(option.completed)} title={option.description || option.label}>{option.label}</option>)}
+            </select>
+          </Row>
+          <Row icon={ListChecks} tone="green" label="Topic" error={errors.topicId} hint={selectedModule && !topicOptions.length ? "This module has no topics." : "Optional: the topic you plan to teach."}>
+            <select value={form.topicId || ""} onChange={(event) => update("topicId", event.target.value)} disabled={!selectedModule || !topicOptions.length} className={field}>
+              <option value="">{selectedModule ? "Any topic of this module" : "Select a module first"}</option>
+              {topicOptions.map((topic) => <option key={topic.value} value={topic.value}>{topic.label}{topic.isCovered ? " (covered)" : ""}{topic.isMandatory ? "" : " (optional)"}</option>)}
             </select>
           </Row>
           <Row icon={FileText} tone="orange" label="Class Title" required error={errors.classTitle}>
@@ -260,7 +282,7 @@ ScheduleLiveClassDialog.propTypes = {
   update: PropTypes.func.isRequired,
   catalog: PropTypes.object.isRequired,
   batches: PropTypes.array.isRequired,
-  modules: PropTypes.shape({ status: PropTypes.string, options: PropTypes.array, error: PropTypes.string, allCompleted: PropTypes.bool, completionVerified: PropTypes.bool }),
+  modules: PropTypes.shape({ status: PropTypes.string, options: PropTypes.array, error: PropTypes.string, emptyReason: PropTypes.string, allCompleted: PropTypes.bool, completionVerified: PropTypes.bool }),
   errors: PropTypes.object,
   mentorLabel: PropTypes.string,
   saving: PropTypes.bool,

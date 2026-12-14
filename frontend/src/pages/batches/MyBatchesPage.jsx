@@ -124,7 +124,12 @@ export default function MyBatchesPage() {
       return sortBy === "oldest" ? at - bt : bt - at;
     });
   }, [batches, search, status, sortBy]);
-  const totalStudents = batches.reduce((sum, batch) => sum + Number(batch.studentCount ?? 0), 0);
+  // The server counts distinct students across all of the mentor's batches; summing the
+  // per-batch counts would count a student enrolled in two batches twice.
+  const serverTotalStudents = metadata?.totalStudents ?? metadata?.data?.totalStudents;
+  const totalStudents = Number.isFinite(Number(serverTotalStudents)) && serverTotalStudents !== null
+    ? Number(serverTotalStudents)
+    : batches.reduce((sum, batch) => sum + Number(batch.studentCount ?? 0), 0);
   const uniqueCourses = new Set(batches.map((batch) => batch.courseName).filter(Boolean)).size;
   useEffect(() => {
     if (menuFor == null) return undefined;

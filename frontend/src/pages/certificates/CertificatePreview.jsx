@@ -1,5 +1,6 @@
 import "./certificatePreview.css";
 import { useState } from "react";
+import { formatIssueDate } from "@/hooks/useCertificates";
 import { createPortal } from "react-dom";
 import {
   AlertTriangle,
@@ -46,14 +47,21 @@ export default function CertificatePreview({
   onIssue,
   onRevoke,
   notify,
+  signatory = null,
+  onEditSignatory,
+  initialAction,
 }) {
   const [current, setCurrent] = useState(record);
-  const [revokeOpen, setRevokeOpen] = useState(false);
+  // Opened from the row's "Revoke certificate" menu item: start in the revoke dialog.
+  const [revokeOpen, setRevokeOpen] = useState(initialAction === "revoke" && record.status === "Issued");
   const [reason, setReason] = useState("");
   const [error, setError] = useState("");
   const isIssued = current.status === "Issued";
   const isRevoked = current.status === "Revoked";
   const certificateNo = current.certificateNo || "Not issued";
+  // The certificate is signed by this organization's own authorized signatory (set in Signatory settings).
+  const institute = signatory?.organizationName?.trim() || "KINI EDX HUB";
+  const signatoryReady = Boolean(signatory?.name && signatory?.signatureUrl);
 
   const issue = () => {
     const number = onIssue(current.id);
@@ -61,12 +69,16 @@ export default function CertificatePreview({
       ...item,
       status: "Issued",
       certificateNo: number,
-      issuedDate: "August 4, 2026",
+      issuedDate: formatIssueDate(),
     }));
     notify("Certificate issued successfully — the student has been notified");
   };
 
   const downloadPdf = async () => {
+    if (!signatoryReady) {
+      notify("Add the authorized signatory's name and signature before downloading");
+      return;
+    }
     const { jsPDF } = await import("jspdf");
     const doc = new jsPDF({
       orientation: "landscape",
@@ -93,7 +105,7 @@ export default function CertificatePreview({
     doc.setTextColor(24, 77, 120);
     doc.setFont("times", "bold");
     doc.setFontSize(30);
-    doc.text("KINI EDX HUB", 148.5, 37, { align: "center" });
+    fitText(institute.toUpperCase(), 148.5, 37, 240, 14, 30);
     doc.setTextColor(76, 85, 99);
     doc.setFontSize(11);
     doc.text("INSTITUTE OF PROFESSIONAL LEARNING", 148.5, 45, {
@@ -120,11 +132,21 @@ export default function CertificatePreview({
     fitText(current.course, 148.5, 138, 230, 18, 19);
     doc.setFont("helvetica", "normal");
     doc.setFontSize(10);
-    doc.text(`Date: ${current.issuedDate || "August 4, 2026"}`, 39, 169);
+    doc.text(`Date: ${current.issuedDate || formatIssueDate()}`, 39, 169);
     fitText(`Certificate No: ${certificateNo}`, 148.5, 169, 85, 15, 10);
-    doc.setFont("times", "italic");
-    doc.text("Authorized Signatory", 248, 169, { align: "center" });
+    // Signature image above the line, then the signatory's name and title under it.
+    const signature = doc.getImageProperties(signatory.signatureUrl);
+    const scale = Math.min(44 / signature.width, 13 / signature.height);
+    const sigW = signature.width * scale;
+    const sigH = signature.height * scale;
+    doc.addImage(signatory.signatureUrl, signature.fileType, 248 - sigW / 2, 163 - sigH, sigW, sigH);
+    doc.setDrawColor(148, 163, 184);
     doc.line(225, 164, 271, 164);
+    doc.setFont("times", "bold");
+    fitText(signatory.name, 248, 169, 50, 6, 10);
+    doc.setFont("times", "italic");
+    doc.setFontSize(9);
+    doc.text(signatory.title || "Authorized Signatory", 248, 174, { align: "center" });
     const qrX = 260;
     const qrY = 174;
     const qrSize = 18;
@@ -180,6 +202,15 @@ export default function CertificatePreview({
             </div>
           </div>
         )}
+        {!signatoryReady && !isRevoked && (
+          <div role="alert" className="mb-3 flex flex-wrap items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+            <AlertTriangle className="h-5 w-5 shrink-0" />
+            <span className="flex-1">The authorized signatory{signatory?.name ? "'s signature image" : ""} is not set, so this certificate can't be downloaded yet.</span>
+            {onEditSignatory && (
+              <button type="button" onClick={onEditSignatory} className="rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white">Set signatory</button>
+            )}
+          </div>
+        )}
         <div
           id="certificate-preview"
           className="certificate-document relative mx-auto w-full max-w-[980px] bg-[#fffdf8] p-2 shadow-lg sm:p-3"
@@ -193,8 +224,8 @@ export default function CertificatePreview({
                 <Award className="h-5 w-5 sm:h-7 sm:w-7" />
               </span>
               <div className="text-left">
-                <p className="font-serif text-sm font-bold tracking-[0.12em] sm:text-xl">
-                  KINI EDX HUB
+                <p className="font-serif text-sm font-bold uppercase tracking-[0.12em] sm:text-xl">
+                  {institute}
                 </p>
                 <p className="text-[6px] tracking-[0.2em] sm:text-[8px]">
                   INSTITUTE OF PROFESSIONAL LEARNING
@@ -226,7 +257,7 @@ export default function CertificatePreview({
             <div className="certificate-signatures relative grid w-full shrink-0 grid-cols-1 items-end gap-4 text-xs text-slate-600 sm:grid-cols-[1fr_1.5fr_1fr_auto] [&>*]:min-w-0 [&>*]:[overflow-wrap:anywhere]">
               <div className="text-left">
                 <p className="font-semibold text-slate-800">
-                  {current.issuedDate || "August 4, 2026"}
+                  {current.issuedDate || formatIssueDate()}
                 </p>
                 <div className="mt-1 h-px w-full max-w-24 bg-slate-400" />
                 <p className="mt-1">Date of Issue</p>
@@ -240,12 +271,15 @@ export default function CertificatePreview({
                 </p>
               </div>
               <div className="flex justify-end">
-                <div className="pt-6 text-center">
-                  <p className="font-serif italic text-slate-800">
-                    Rahul Sharma
+                <div className="text-center" data-testid="certificate-signatory">
+                  {signatory?.signatureUrl
+                    ? <img src={signatory.signatureUrl} alt={`Signature of ${signatory.name || "the authorized signatory"}`} className="mx-auto h-10 max-w-28 object-contain" />
+                    : <div className="h-10" />}
+                  <div className="mx-auto h-px w-24 bg-slate-400" />
+                  <p className="mt-1 font-serif font-semibold text-slate-800">
+                    {signatory?.name || "Signatory not set"}
                   </p>
-                  <div className="mt-1 h-px w-24 bg-slate-400" />
-                  <p className="mt-1">Authorized Signatory</p>
+                  <p>{signatory?.title || "Authorized Signatory"}</p>
                 </div>
               </div>
               <div className="hidden sm:block" aria-label="Certificate verification area"><QrMark /></div>
@@ -275,7 +309,9 @@ export default function CertificatePreview({
             {isIssued && !isRevoked && (
               <button
                 onClick={downloadPdf}
-                className="inline-flex items-center gap-2 rounded-lg border bg-white px-4 py-2.5 text-sm font-semibold"
+                disabled={!signatoryReady}
+                title={signatoryReady ? undefined : "Set the authorized signatory first"}
+                className="inline-flex items-center gap-2 rounded-lg border bg-white px-4 py-2.5 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <Download className="h-4 w-4" /> Download PDF
               </button>

@@ -35,13 +35,11 @@ namespace TalentSphereAPI.Repositories
             if (batch == null)
                 return null;
 
-            var students = await _context.StudentEnrollments
+            var enrollments = await BatchStudentCounts
+                .ActiveEnrollments(_context, OrganizationId)
                 .AsNoTracking()
-                .Where(e =>
-                    e.BatchId == batchId &&
-                    e.OrganizationId == OrganizationId &&
-                    e.IsActive &&
-                    !e.Student.IsDeleted)
+                .Where(e => e.BatchId == batchId)
+                .OrderBy(e => e.EnrollmentId)
                 .Select(e => new BatchStudentDto
                 {
                     StudentId = e.Student.StudentId,
@@ -58,6 +56,13 @@ namespace TalentSphereAPI.Repositories
                     Status = e.Student.Status
                 })
                 .ToListAsync();
+
+            // A student with more than one active enrollment row for this batch is listed once,
+            // so the roster and EnrolledStudents agree with the batch counts (BatchStudentCounts).
+            var students = enrollments
+                .GroupBy(s => s.StudentId)
+                .Select(g => g.First())
+                .ToList();
 
             return new BatchStudentsDto
             {

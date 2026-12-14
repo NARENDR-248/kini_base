@@ -22,13 +22,17 @@ namespace TalentSphereAPI.Services
             ApplicationDbContext context,
             ITenantContext tenantContext,
             IEmployeeService employeeService,
-            INotificationService notificationService)
+            INotificationService notificationService,
+            TalentSphereAPI.Services.Staff.IStaffAccessGuard? staffGuard = null)
         {
+            _staffGuard = staffGuard;
             _context = context;
             _tenantContext = tenantContext;
             _employeeService = employeeService;
             _notificationService = notificationService;
         }
+
+        private readonly TalentSphereAPI.Services.Staff.IStaffAccessGuard? _staffGuard;
 
         private int OrganizationId =>
             _tenantContext.OrganizationId;
@@ -697,7 +701,7 @@ namespace TalentSphereAPI.Services
                 Email = dto.Email.Trim(),
                 Phone = dto.Phone?.Trim() ?? string.Empty,
                 Role = role,
-                Status = "Active",
+                Status = TalentSphereAPI.Services.Staff.StaffStatus.Active,
                 EmployeeType = employeeType
             };
 
@@ -944,11 +948,24 @@ namespace TalentSphereAPI.Services
             }
 
 
+            // HRMS Phase 0 (B4): this record has no history and is removed, so its login goes too (soft
+            // delete: sign-in already refuses deleted users, and the staff guard ends any open session).
+            if (employee.UserId.HasValue)
+            {
+                var login = await _context.Users
+                    .FirstOrDefaultAsync(u => u.UserId == employee.UserId.Value && !u.IsDeleted);
+                if (login != null)
+                    login.IsDeleted = true;
+            }
+
             // EmployeePermission is configured with cascade.
             _context.Employees.Remove(employee);
 
 
             await _context.SaveChangesAsync();
+
+            if (employee.UserId.HasValue)
+                _staffGuard?.Invalidate(employee.UserId.Value);
 
 
             return true;
@@ -968,12 +985,10 @@ namespace TalentSphereAPI.Services
                 NormalizeStatus(status);
 
 
-            if (normalized != "ACTIVE" &&
-                normalized != "ON_LEAVE" &&
-                normalized != "RESIGNED")
+            if (!TalentSphereAPI.Services.Staff.StaffStatus.All.Contains(normalized))
             {
                 throw new ArgumentException(
-                    "Status must be ACTIVE, ON_LEAVE or RESIGNED.");
+                    "Status must be ACTIVE, ON_LEAVE, INACTIVE or RESIGNED.");
             }
 
 
@@ -994,7 +1009,21 @@ namespace TalentSphereAPI.Services
 
             employee.Status = normalized;
 
+            // HRMS Phase 0 (B4): the mentor flag follows the employee's status (same SaveChanges), so a
+            // resigned mentor drops out of active-mentor lists while every batch, course and class stays linked.
+            var mentors = await _context.Mentors
+                .Where(m => m.EmployeeId == employee.EmployeeId &&
+                            m.OrganizationId == OrganizationId &&
+                            !m.IsDeleted)
+                .ToListAsync();
+            foreach (var mentor in mentors)
+                mentor.Status = TalentSphereAPI.Services.Staff.StaffStatus.MentorFlag(normalized);
+
             await _context.SaveChangesAsync();
+
+            // Applies to the employee's very next request, even with a token issued earlier.
+            if (employee.UserId.HasValue)
+                _staffGuard?.Invalidate(employee.UserId.Value);
 
             if (!string.Equals(
                     previousStatus,
@@ -1002,7 +1031,7 @@ namespace TalentSphereAPI.Services
                     StringComparison.OrdinalIgnoreCase))
             {
                 var notificationType =
-                    normalized == "RESIGNED"
+                    TalentSphereAPI.Services.Staff.StaffStatus.IsBlocked(normalized)
                         ? NotificationType.EmployeeDeactivated
                         : NotificationType.EmployeeProfileUpdated;
 
@@ -1269,12 +1298,11 @@ namespace TalentSphereAPI.Services
                 string? status)
         {
             if (string.IsNullOrWhiteSpace(status))
-                return "ACTIVE";
+                return TalentSphereAPI.Services.Staff.StaffStatus.Active;
 
-
-            return status.Trim()
-                .Replace(" ", "_")
-                .ToUpperInvariant();
+            // One vocabulary (ACTIVE, ON_LEAVE, INACTIVE, RESIGNED); older spellings map onto it.
+            return TalentSphereAPI.Services.Staff.StaffStatus.Normalize(status)
+                ?? status.Trim().Replace(" ", "_").ToUpperInvariant();
         }
 
 

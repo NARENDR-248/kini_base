@@ -79,5 +79,17 @@ namespace TalentSphereAPI.Models
         public int? EmployeeId { get; set; }
 
         public Employee? Employee { get; set; }
+
+        // PLATFORM STAFF RECIPIENT (Super Admin Phase 6). Rows for platform staff
+        // never carry OrganizationId, so they never appear in an organization list.
+        public int? SuperAdminId { get; set; }
+
+        public SuperAdmin? SuperAdmin { get; set; }
+
+        /// <summary>Unique when set: the same event never creates a second notification.</summary>
+        public string? DedupKey { get; set; }
+
+        /// <summary>In-app path to open, e.g. /super-admin/support/12.</summary>
+        public string? Link { get; set; }
     }
 }

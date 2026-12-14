@@ -1,6 +1,7 @@
 ﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using TalentSphereAPI.Authorization;
+using TalentSphereAPI.DTOs.Attendance;
 using TalentSphereAPI.Models;
 using TalentSphereAPI.Services;
 using TalentSphereAPI.Services.Interfaces;
@@ -98,10 +99,10 @@ namespace TalentSphereAPI.Controllers
         [HttpPut]
         [HasPermission("Attendance", "edit")]
         public async Task<IActionResult> UpdateAttendance(
-            [FromBody] Attendance attendance)
+            [FromBody] UpdateAttendanceDto request)
         {
             await _attendanceService
-                .UpdateAttendanceAsync(attendance);
+                .UpdateAttendanceAsync(request);
 
             return Ok(new
             {

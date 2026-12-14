@@ -18,6 +18,12 @@ vi.mock('@features/mentor/services/mentorWorkAttendance', async importOriginal =
   },
 }));
 const open = () => render(<MemoryRouter><MentorAttendance /></MemoryRouter>);
+// Check In stays disabled until today's attendance has loaded (HRMS Phase 1 Step 4 fix), so wait for it as a user would.
+const readyCheckIn = async () => {
+  const button = screen.getAllByRole('button', { name: 'Check In', exact: true })[0];
+  await waitFor(() => expect(button).toBeEnabled());
+  return button;
+};
 beforeEach(() => { vi.clearAllMocks(); mentorWorkAttendance.getHistory.mockReturnValue([]); });
 afterEach(cleanup);
 
@@ -25,7 +31,7 @@ it('announces check-in only after the request succeeds', async () => {
   let finish;
   mentorWorkAttendance.checkIn.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
   open();
-  fireEvent.click(screen.getAllByRole('button', { name: 'Check In', exact: true })[0]);
+  fireEvent.click(await readyCheckIn());
   expect(toast.success).not.toHaveBeenCalled();
   await act(async () => finish({}));
   expect(toast.success).toHaveBeenCalledWith('Checked in successfully.');
@@ -33,7 +39,8 @@ it('announces check-in only after the request succeeds', async () => {
 it('does not announce success for a rejected check-in', async () => {
   mentorWorkAttendance.checkIn.mockRejectedValueOnce(new Error('Check-in failed'));
   open();
-  fireEvent.click(screen.getAllByRole('button', { name: 'Check In', exact: true })[0]);
+  fireEvent.click(await readyCheckIn());
+  await waitFor(() => expect(mentorWorkAttendance.checkIn).toHaveBeenCalled());
   await waitFor(() => expect(screen.getAllByRole('button', { name: 'Check In', exact: true })[0]).not.toBeDisabled());
   expect(toast.success).not.toHaveBeenCalled();
 });

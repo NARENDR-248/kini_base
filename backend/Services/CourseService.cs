@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using TalentSphereAPI.DTOs.Common;
 using TalentSphereAPI.DTOs.Course;
@@ -17,11 +18,16 @@ namespace TalentSphereAPI.Services
 
         private readonly ITenantContext _tenantContext;
 
+        private readonly IWebHostEnvironment? _environment;
+
         public CourseService(
     ICourseRepository repository,
     INotificationService notificationService,
-    ITenantContext tenantContext)
+    ITenantContext tenantContext,
+    IWebHostEnvironment? environment = null)
         {
+            _environment = environment;
+
             _repository = repository;
 
             _notificationService =
@@ -30,6 +36,15 @@ namespace TalentSphereAPI.Services
             _tenantContext =
                 tenantContext;
         }
+
+        /// <summary>
+        /// wwwroot/coursepdfs of this API. Taken from the host (content root), not the process's current
+        /// directory, so uploads and downloads always use the same folder however the API was started.
+        /// </summary>
+        public string PdfFolder => Path.Combine(
+            _environment?.WebRootPath
+                ?? Path.Combine(_environment?.ContentRootPath ?? AppContext.BaseDirectory, "wwwroot"),
+            "coursepdfs");
 
         private static string DuplicateNameMessage(string courseName) =>
             $"A course named \"{courseName.Trim()}\" already exists. Please use a different name.";
@@ -373,18 +388,15 @@ namespace TalentSphereAPI.Services
             if (course == null)
                 return null;
 
-            var folder =
-                Path.Combine(
-                    Directory.GetCurrentDirectory(),
-                    "wwwroot",
-                    "coursepdfs");
+            var folder = PdfFolder;
 
             if (!Directory.Exists(folder))
                 Directory.CreateDirectory(folder);
 
+            // The original name rides along in the stored name ("<guid>--<original>.pdf") so a
+            // download returns the file under the name it was uploaded with, without a schema change.
             var fileName =
-                Guid.NewGuid() +
-                Path.GetExtension(file.FileName);
+                StoredPdfName(file.FileName);
 
             var path =
                 Path.Combine(
@@ -413,46 +425,64 @@ namespace TalentSphereAPI.Services
         // GET / OPEN COURSE PDF
         // =====================================================
 
-        public async Task<(string FilePath, string FileName)?> GetPdfAsync(
+        public async Task<CoursePdfLookup> GetPdfAsync(
             int courseId)
         {
-            // This also verifies that the course belongs
-            // to the current organization because
-            // CourseRepository.GetByIdAsync() uses TenantContext.
+            // CourseRepository.GetByIdAsync() is scoped to the current organization (TenantContext),
+            // so another organization's course is "not found", never its file.
             var course =
                 await _repository.GetByIdAsync(courseId);
 
             if (course == null)
-                return null;
+                return new CoursePdfLookup(CoursePdfStatus.CourseNotFound);
 
             if (string.IsNullOrWhiteSpace(course.PdfUrl))
-                return null;
+                return new CoursePdfLookup(CoursePdfStatus.NoPdf);
 
-            // Prevent invalid path manipulation.
+            // Only the file name is used, so a stored path can never point outside the folder.
             var fileName =
-                Path.GetFileName(course.PdfUrl);
+                Path.GetFileName(course.PdfUrl.Replace('\\', '/'));
 
             if (string.IsNullOrWhiteSpace(fileName))
-                return null;
-
-            var folder =
-                Path.Combine(
-                    Directory.GetCurrentDirectory(),
-                    "wwwroot",
-                    "coursepdfs");
+                return new CoursePdfLookup(CoursePdfStatus.NoPdf);
 
             var filePath =
-                Path.Combine(
-                    folder,
-                    fileName);
+                Path.Combine(PdfFolder, fileName);
 
             if (!System.IO.File.Exists(filePath))
-                return null;
+                return new CoursePdfLookup(CoursePdfStatus.FileMissing);
 
-            return (
-                filePath,
-                fileName
-            );
+            return new CoursePdfLookup(CoursePdfStatus.Ok, filePath, DownloadPdfName(fileName, course.CourseName));
+        }
+
+        private const string StoredNameSeparator = "--";
+
+        /// <summary>"Week 1 Notes.pdf" is stored as "&lt;guid&gt;--Week 1 Notes.pdf"; unsafe characters are dropped.</summary>
+        public static string StoredPdfName(string? uploadedName)
+        {
+            var original = SafeFileStem(Path.GetFileNameWithoutExtension(uploadedName ?? string.Empty));
+            var id = Guid.NewGuid().ToString("N");
+            return original.Length > 0 ? $"{id}{StoredNameSeparator}{original}.pdf" : $"{id}.pdf";
+        }
+
+        /// <summary>
+        /// The name a downloaded course PDF is saved as: the uploaded file's own name when it was kept
+        /// (see <see cref="StoredPdfName"/>); for PDFs uploaded before that, the course name.
+        /// </summary>
+        public static string DownloadPdfName(string storedFileName, string? courseName)
+        {
+            var stem = Path.GetFileNameWithoutExtension(storedFileName);
+            var separator = stem.IndexOf(StoredNameSeparator, StringComparison.Ordinal);
+            var original = separator >= 0 ? SafeFileStem(stem[(separator + StoredNameSeparator.Length)..]) : string.Empty;
+            if (original.Length == 0) original = SafeFileStem(courseName ?? string.Empty);
+            return $"{(original.Length > 0 ? original : "course")}.pdf";
+        }
+
+        private static string SafeFileStem(string value)
+        {
+            var invalid = Path.GetInvalidFileNameChars();
+            var cleaned = new string(value.Where(c => !invalid.Contains(c) && !char.IsControl(c)).ToArray()).Trim().Trim('.');
+            return cleaned.Length > 120 ? cleaned[..120].TrimEnd() : cleaned;
         }
 
         // =====================================================
@@ -505,4 +535,9 @@ namespace TalentSphereAPI.Services
             };
         }
     }
+
+    public enum CoursePdfStatus { Ok, CourseNotFound, NoPdf, FileMissing }
+
+    /// <summary>Result of looking up a course's PDF: the file when Ok, otherwise why there is none.</summary>
+    public record CoursePdfLookup(CoursePdfStatus Status, string? FilePath = null, string? FileName = null);
 }

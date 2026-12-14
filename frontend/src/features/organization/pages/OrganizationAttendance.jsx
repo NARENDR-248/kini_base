@@ -3,6 +3,17 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { studentsApi } from '@/api/students';
 import { attendanceRowsOf, normalizeAttendanceRow } from '@/pages/students/studentAttendance';
 import EmployeeAttendance from './AttendanceApiReady';
+import DailyAttendanceBoard from '@features/attendance-daily/DailyAttendanceBoard';
+import MonthlyStatements from '@features/attendance-monthly/MonthlyStatements';
+import CorrectionsQueue from '@features/attendance-corrections/CorrectionsQueue';
+
+const SCOPES = [
+  { value: 'students', label: 'Student Attendance' },
+  { value: 'employees', label: 'Employee Attendance' },
+  { value: 'daily', label: 'Staff Daily Board' },
+  { value: 'monthly', label: 'Monthly Statements' },
+  { value: 'corrections', label: 'Corrections' },
+];
 
 function StudentAttendance({ lastSevenDays }) {
   const [result, setResult] = useState({ loading: true, rows: [], error: '' });
@@ -56,15 +67,20 @@ function StudentAttendance({ lastSevenDays }) {
 
 export default function OrganizationAttendance() {
   const [params, setParams] = useSearchParams();
-  const scope = params.get('scope') === 'students' ? 'students' : 'employees';
+  const requested = params.get('scope');
+  const scope = ['students', 'daily', 'monthly', 'corrections'].includes(requested) ? requested : 'employees';
   return <>
     <nav aria-label="Attendance scope" className="flex gap-2 px-5 py-3">
-      {['students', 'employees'].map(value => <button key={value} type="button" aria-pressed={scope === value}
+      {SCOPES.map(({ value, label }) => <button key={value} type="button" aria-pressed={scope === value}
         className={`rounded-lg px-4 py-2 text-sm font-semibold ${scope === value ? 'bg-blue-600 text-white' : 'bg-white text-slate-700'}`}
         onClick={() => { const next = new URLSearchParams(params); next.set('scope', value); setParams(next); }}>
-        {value === 'students' ? 'Student Attendance' : 'Employee Attendance'}
+        {label}
       </button>)}
     </nav>
-    {scope === 'students' ? <StudentAttendance lastSevenDays={params.get('period') === '7-days'} /> : <EmployeeAttendance />}
+    {scope === 'students' ? <StudentAttendance lastSevenDays={params.get('period') === '7-days'} />
+      : scope === 'daily' ? <div className="px-5 pb-6"><DailyAttendanceBoard canResolve canRecompute /></div>
+      : scope === 'monthly' ? <div className="px-5 pb-6"><MonthlyStatements canEdit isAdmin /></div>
+      : scope === 'corrections' ? <div className="px-5 pb-6"><CorrectionsQueue canDecide /></div>
+      : <EmployeeAttendance />}
   </>;
 }

@@ -1,631 +1,441 @@
-import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { motion } from 'framer-motion'
+import { useCallback, useEffect, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import {
-  Ban, Building2, DollarSign, TrendingUp,
-  ArrowUpRight, Shield, CheckCircle2, CreditCard,
-  FileClock, AlertCircle, Activity, GraduationCap,
-  Users, Wallet, Clock, CalendarRange,
-} from 'lucide-react'
-import { ROUTES } from '@shared/constants/routeConstants'
+  Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ReferenceDot, ResponsiveContainer, Tooltip, XAxis, YAxis,
+} from "recharts";
 import {
-  ResponsiveContainer, Tooltip,
-  AreaChart, Area, XAxis, YAxis, CartesianGrid
-} from 'recharts'
-import { PremiumKpiCard, DashboardSection } from '@shared/components/SharedComponents'
-import { SUPER_ADMIN_STATS } from '@shared/data/superAdminMockData'
-import { ORGANIZATIONS } from '@shared/data/superAdminPageMockData'
-import { SUBSCRIPTION_RECORDS } from '@shared/data/subscriptionMockData'
-import { PLATFORM_ACTIVITY } from '@shared/data/platformMockData'
-import {
-  REVENUE_SUMMARY, MONTHLY_REVENUE, REVENUE_DAILY, REVENUE_WEEKLY, REVENUE_YEARLY,
-  REVENUE_PERIOD_KPIS,
-} from '@shared/data/revenueMockData'
-import { formatCurrency } from '@shared/utils/formatters'
-import { dashboardApi, getApiErrorMessage, organizationApi, subscriptionApi, revenueApi, superAdminActivityApi } from '@shared/services/apiServices'
-import { normalizeActivity, resolveActivityDestination } from '@features/super-admin/utils/activityNavigation'
-import { deriveSubscriptionStatus, isActiveSubscription } from '@shared/utils/subscriptionStatus'
-import { useAuth } from '@shared/hooks/useAuth'
-import { applyStatusOverrides } from '@shared/services/mockOrganizationService'
-import toast from 'react-hot-toast'
+  Activity, AlertTriangle, ArrowRight, Ban, BarChart3, Building2, CalendarClock, CalendarX2, CheckCircle2, ClipboardCheck, CreditCard,
+  GraduationCap, Layers, PieChart as PieIcon, RefreshCw, UserCheck, Users,
+} from "lucide-react";
+import KPI from "@/components/common/KPI";
+import { HeaderButton, ListPage, Panel } from "../components/ListPageKit";
+import { ROUTES } from "@shared/constants/routeConstants";
+import { useAuth } from "@shared/hooks/useAuth";
+import { dashboardApi } from "@shared/services/apiServices";
+import getApiErrorMessage from "@/utils/getApiErrorMessage";
+import SuperAdminDemoDashboard from "./SuperAdminDemoDashboard";
 
-const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+// One brand hue for every single-series chart (the title names the series, so no legend).
+const SERIES = "#1D5BF0";
+const SERIES_SOFT = "#93B4FA";
+const GRID = "rgba(148,163,184,0.25)";
+const AXIS = { fontSize: 12, fill: "#64748b" };
+const inr = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 });
 
-// ─── Revenue helpers ────────────────────────────────────────────────────────
-// Maps the aggregated revenue payload ({ year, months: [{ month: 1..12, revenue }] })
-// onto a full Jan→Dec series for the requested year. Months the backend did not
-// return are treated as ₹0 for that month.
-const buildRevenueSeries = (payload, year) => {
-  const months = Array.isArray(payload?.months) ? payload.months : []
-  if (!months.length) return []
-  const byMonth = new Map(months.map((item) => [Number(item.month), Number(item.revenue ?? item.amount ?? 0)]))
-  return Array.from({ length: 12 }, (_, index) => ({
-    period: SHORT_MONTHS[index],
-    monthIndex: index,
-    year: Number(year),
-    revenue: byMonth.get(index + 1) ?? 0,
-  }))
-}
+const STATUS_LABEL = { PendingApproval: "Pending Approval", Active: "Active", Suspended: "Suspended", Rejected: "Rejected", Archived: "Archived" };
+// Each status always shows with its name and count beside the colour.
+const STATUS_COLOR = { PendingApproval: "#F59E0B", Active: "#16A34A", Suspended: "#94A3B8", Rejected: "#9333EA", Archived: "#2563EB" };
+const RANGES = [{ value: 12, label: "Last 12 Months" }, { value: 6, label: "Last 6 Months" }, { value: 3, label: "Last 3 Months" }];
 
-// Normalizes every granularity series onto the chart's { period, revenue }
-// shape — the monthly mock dataset keys its timeline as `month`, the others
-// already use `period`. Guarantees the X-axis always renders month/week labels.
-const normalizeSeries = (rows) => (Array.isArray(rows) ? rows.map((point) => ({
-  period: point.period ?? point.month,
-  revenue: Number(point.revenue ?? 0),
-})) : [])
+const ACTIVITY_LABEL = {
+  "SignIn.Succeeded": "Super Admin signed in",
+  "SignIn.Failed": "Failed Super Admin sign-in",
+  "SignIn.LockedOut": "Super Admin account locked",
+  SignOut: "Super Admin signed out",
+  "Mfa.Enabled": "Two-step sign-in turned on",
+  "Password.Changed": "Super Admin password changed",
+  "Password.Reset": "Super Admin password reset",
+  "Organization.Applied": "New institute registration",
+  "Organization.Created": "Organization added",
+  "Organization.Approved": "Organization approved",
+  "Organization.Rejected": "Organization rejected",
+  "Organization.Suspended": "Organization suspended",
+  "Organization.Reactivated": "Organization reactivated",
+  "Organization.OwnerActivated": "Institute owner activated account",
+  "Organization.ActivationResent": "Activation link resent",
+  "SignIn.PasswordAccepted": "Password accepted, waiting for code",
+  "Organization.WebsitePublished": "Institute website published",
+  "Organization.WebsiteAddressSet": "Website address set",
+};
+// Unknown codes read as words: "Organization.WebsiteUnpublished" -> "Organization: website unpublished".
+const activityLabel = (code) => ACTIVITY_LABEL[code] ?? String(code).split(".").map((part, i) => {
+  const words = part.replace(/([a-z])([A-Z])/g, "$1 $2");
+  return i === 0 ? words : words.toLowerCase();
+}).join(": ");
 
-// Compact Indian Rupee ticks for the Y-axis (K = thousand, L = lakh, Cr = crore).
-const formatRevenueTick = (value) => {
-  const num = Number(value)
-  if (!Number.isFinite(num)) return ''
-  if (num >= 10000000) return `₹${(num / 10000000).toFixed(num % 10000000 === 0 ? 0 : 1)}Cr`
-  if (num >= 100000) return `₹${(num / 100000).toFixed(num % 100000 === 0 ? 0 : 1)}L`
-  if (num >= 1000) return `₹${(num / 1000).toFixed(num % 1000 === 0 ? 0 : 1)}K`
-  return `₹${num}`
-}
+const toDate = (value) => new Date(String(value).endsWith("Z") ? value : `${value}Z`);
+const monthLabel = (key) => {
+  const [y, m] = String(key).split("-").map(Number);
+  return new Date(Date.UTC(y, (m || 1) - 1, 1)).toLocaleString("en-IN", { month: "short", timeZone: "UTC" });
+};
+const formatDate = (value) => {
+  if (!value) return "—";
+  const d = toDate(value);
+  return Number.isNaN(d.getTime()) ? "—" : d.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+};
+const formatDateTime = (value) => {
+  if (!value) return "—";
+  const d = toDate(value);
+  return Number.isNaN(d.getTime()) ? "—" : d.toLocaleString("en-IN", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+};
+const compactMoney = (v) => (v >= 100000 ? `₹${(v / 100000).toFixed(1)}L` : `₹${Math.round(v / 1000)}k`);
+const series = (data, months) => (data ?? []).slice(-months).map((p) => ({ month: monthLabel(p.month), value: Number(p.value) || 0 }));
+const peakOf = (rows) => rows.reduce((best, r, i) => (r.value > (best?.value ?? 0) ? { ...r, index: i } : best), null);
 
-const RevenueTooltip = ({ active, payload }) => {
-  if (!active || !payload?.length) return null
-  const point = payload[0]?.payload
-  if (!point) return null
+function ChartTooltip({ active, payload, label, money }) {
+  if (!active || !payload?.length) return null;
   return (
-    <div className="rounded-xl border border-slate-200 bg-white/95 px-3 py-2 shadow-lg backdrop-blur dark:border-slate-700 dark:bg-slate-800/95">
-      <p className="text-[11px] font-semibold text-slate-400">{point.period ?? point.month}</p>
-      <p className="mt-0.5 text-sm font-bold text-slate-900 dark:text-white">Revenue: {formatCurrency(point.revenue)}</p>
+    <div className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs shadow-md dark:border-slate-700 dark:bg-slate-900">
+      <p className="font-semibold text-slate-500">{label}</p>
+      <p className="mt-0.5 text-sm font-bold text-slate-900 dark:text-white">{money ? inr.format(payload[0].value) : payload[0].value}</p>
     </div>
-  )
+  );
 }
 
-const RevenueLoadingSkeleton = () => (
-  <div className="w-full max-w-md space-y-3">
-    <div className="h-3 w-2/3 animate-pulse rounded-full bg-slate-100 dark:bg-slate-800" />
-    <div className="h-3 w-1/2 animate-pulse rounded-full bg-slate-100 dark:bg-slate-800" />
-    <div className="h-24 animate-pulse rounded-lg bg-slate-50 dark:bg-slate-800/60" />
-    <div className="flex justify-between">
-      {SHORT_MONTHS.slice(0, 6).map((m) => <div key={m} className="h-2 w-6 animate-pulse rounded-full bg-slate-100 dark:bg-slate-800" />)}
-    </div>
-  </div>
-)
-
-// ─── Revenue granularity — mock series for the Daily | Weekly | Monthly | Yearly
-// selector. All four describe the same growing revenue story (see revenueMockData.js).
-const REVENUE_PERIODS = [
-  { value: 'daily', label: 'Daily' },
-  { value: 'weekly', label: 'Weekly' },
-  { value: 'monthly', label: 'Monthly' },
-  { value: 'yearly', label: 'Yearly' },
-]
-const REVENUE_SERIES = {
-  daily: normalizeSeries(REVENUE_DAILY),
-  weekly: normalizeSeries(REVENUE_WEEKLY),
-  monthly: normalizeSeries(MONTHLY_REVENUE),
-  yearly: normalizeSeries(REVENUE_YEARLY),
-}
-const REVENUE_PERIOD_LABELS = Object.fromEntries(REVENUE_PERIODS.map((period) => [period.value, period.label]))
-
-// Subscription rows on the dashboard share the same status derivation and
-// "active" definition as the Subscriptions page so every KPI agrees (active +
-// expiring + trial all count as active, expiring is date-driven).
-const normalizeDashboardSubscription = (item) => {
-  const status = deriveSubscriptionStatus(item)
-  return {
-    ...item,
-    status,
-    isActive: isActiveSubscription(status),
-    price: item.price,
-    durationInMonths: item.durationInMonths,
-    expiryDate: item.endDate ?? item.expiryDate ?? item.renewalDate,
-    organizationName: item.organizationName ?? item.organization?.name,
-    planName: item.planName ?? item.plan,
-  }
-}
-
-const CONTAINER = `
-  relative
-  before:absolute before:inset-0
-  before:bg-gradient-to-b before:from-[#0f55f7]/[0.02] before:to-transparent before:dark:from-[#0f55f7]/[0.04]
-  before:pointer-events-none
-`
-
-const fadeUp = {
-  initial: { opacity: 0, y: 12 },
-  animate: { opacity: 1, y: 0 },
-}
-
-const DASHBOARD_LOADED_AT = Date.now()
-
-const formatRenewalDate = (value) => {
-  if (!value) return '—'
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return String(value)
-  return date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
-}
-
-const formatActivityTime = (value) => {
-  if (!value) return ''
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return String(value)
-  const diffMinutes = Math.max(1, Math.floor((Date.now() - date.getTime()) / 60000))
-  if (diffMinutes < 60) return `${diffMinutes}m ago`
-  const diffHours = Math.floor(diffMinutes / 60)
-  if (diffHours < 24) return `${diffHours}h ago`
-  return `${Math.floor(diffHours / 24)}d ago`
-}
-
-
-
-// Compact metric chip used by the revenue summary.
-const MetricChip = ({ icon: Icon, label, value, color, sub }) => (
-  <motion.div
-    key={label + value}
-    initial={{ opacity: 0, y: 6 }}
-    animate={{ opacity: 1, y: 0 }}
-    transition={{ duration: 0.25 }}
-    className="min-w-0 rounded-xl border border-slate-200/80 bg-white/95 p-2.5 shadow-sm dark:border-slate-700/60 dark:bg-slate-900/60"
-  >
-    <div className="flex items-center gap-2">
-      <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg" style={{ background: `${color}14`, color }}>
-        <Icon className="h-3.5 w-3.5" />
-      </span>
-      <p className="min-w-0 truncate text-[11px] font-semibold leading-4 text-slate-500 dark:text-slate-400">{label}</p>
-    </div>
-    <p className="mt-1.5 break-words text-base font-bold tracking-tight text-slate-900 dark:text-white">{value}</p>
-    {sub && <p className="mt-0.5 text-[10px] font-semibold text-slate-400">{sub}</p>}
-  </motion.div>
-)
-
-// Dynamic revenue metrics — returns the 6 KPI chips for the active period.
-const getRevenueMetrics = (period) => {
-  const kpis = REVENUE_PERIOD_KPIS[period] || REVENUE_PERIOD_KPIS.monthly
-  return [
-    { key: 'total', label: kpis.periodLabel, value: formatCurrency(kpis.totalRevenue), icon: Wallet, color: '#0f55f7', sub: `${kpis.comparison.label}: ${formatCurrency(kpis.comparison.value)} (${kpis.comparison.delta > 0 ? '+' : ''}${kpis.comparison.delta}%)` },
-    { key: 'subscription', label: 'Subscription Revenue', value: formatCurrency(kpis.subscriptionRevenue), icon: CalendarRange, color: '#2563eb' },
-    { key: 'paid', label: 'Paid Amount', value: formatCurrency(kpis.paidAmount), icon: CheckCircle2, color: '#06b6a8' },
-    { key: 'pending', label: 'Pending Amount', value: formatCurrency(kpis.pendingAmount), icon: Clock, color: '#f59e0b' },
-    { key: 'outstanding', label: 'Outstanding Amount', value: formatCurrency(kpis.outstandingAmount), icon: AlertCircle, color: '#ef4444' },
-    { key: 'expected', label: 'Expected Revenue', value: formatCurrency(kpis.expectedRevenue), icon: TrendingUp, color: '#10b981' },
-  ]
-}
-
-// Upcoming subscription statuses — Critical (auto-renewal off or ≤ 7 days),
-// Expiring Soon (within the 30-day window), Active otherwise.
-const getUpcomingBadge = (item) => {
-  if (item.critical) {
-    return { label: 'Critical', classes: 'bg-red-50 text-red-600 border-red-200 dark:bg-red-500/10 dark:text-red-400 dark:border-red-500/20' }
-  }
-  if (item.status === 'expiring') {
-    return { label: 'Expiring Soon', classes: 'bg-amber-50 text-amber-600 border-amber-200 dark:bg-amber-500/10 dark:text-amber-400 dark:border-amber-500/20' }
-  }
-  return { label: 'Active', classes: 'bg-emerald-50 text-emerald-600 border-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-400 dark:border-[#06b6a8]/20' }
-}
-
-
-
-export default function SuperAdminDashboard() {
-  const navigate = useNavigate()
-  const { user } = useAuth()
-  const isDemoSession = Boolean(user?.isDemo || String(user?.email || '').includes('demo'))
-  const [stats, setStats] = useState({ totalOrganizations: 0, activeOrganizations: 0, totalUsers: 0 })
-  const [subscriptions, setSubscriptions] = useState([])
-  const [activities, setActivities] = useState([])
-  const [revenue, setRevenue] = useState({ status: 'loading', series: [], period: 'monthly' })
-  const [revenuePeriod, setRevenuePeriod] = useState('monthly')
-
-  useEffect(() => {
-    // Sync state setup is wrapped in a function (matching the other Super Admin
-    // pages) so the demo branch stays side-effect free.
-    const applyDemoDashboard = () => {
-      // KPIs are derived from the same datasets used by the Organizations and
-      // Subscriptions modules so the numbers always agree across pages.
-      setStats({
-        ...SUPER_ADMIN_STATS,
-        totalOrganizations: ORGANIZATIONS.length,
-        activeOrganizations: applyStatusOverrides(ORGANIZATIONS).filter((item) => item.status === 'active').length,
-        totalUsers: SUPER_ADMIN_STATS.activeUsers,
-      })
-      setSubscriptions(SUBSCRIPTION_RECORDS.map(normalizeDashboardSubscription))
-    }
-    if (isDemoSession) {
-      applyDemoDashboard()
-      return
-    }
-    Promise.all([dashboardApi.superAdminDashboard(), organizationApi.list(), subscriptionApi.list()])
-      .then(([dashboard, organizations, subscriptions]) => {
-        const liveOrganizations = Array.isArray(organizations) ? organizations : []
-        // The directory list is the authoritative organization dataset. Using
-        // its count here prevents the dashboard summary and directory from
-        // showing different totals (for example 12 and 5).
-        setStats({
-          ...(dashboard || {}),
-          totalOrganizations: liveOrganizations.length,
-          activeOrganizations: liveOrganizations.filter((organization) =>
-            String(organization.status ?? organization.organizationStatus ?? organization.approvalStatus ?? '').toLowerCase() === 'active'
-          ).length,
-        })
-        const liveSubscriptions = Array.isArray(subscriptions) ? subscriptions : []
-        setSubscriptions((liveSubscriptions.length ? liveSubscriptions : SUBSCRIPTION_RECORDS).map(normalizeDashboardSubscription))
-      })
-      .catch((error) => {
-        applyDemoDashboard()
-        toast.error(getApiErrorMessage(error, 'Live dashboard unavailable. Showing demo data.'))
-      })
-  }, [isDemoSession])
-
-  // ── Recent Platform Activity — lightweight feed carrying the entity IDs
-  // (organizationId / subscriptionId / paymentId / userId) so every row can
-  // deep-link to its exact detail page. Falls back to the static dataset when
-  // the activity API is unavailable, mirroring the other dashboard panels. ──
-  useEffect(() => {
-    // Sync state setup is wrapped in a function (matching applyDemoDashboard
-    // above) so the demo branch stays side-effect free.
-    const applyDemoActivities = () => setActivities(PLATFORM_ACTIVITY.map(normalizeActivity))
-    if (isDemoSession) {
-      applyDemoActivities()
-      return undefined
-    }
-    let cancelled = false
-    superAdminActivityApi.list()
-      .then((rows) => {
-        if (cancelled) return
-        const normalized = Array.isArray(rows) && rows.length > 0
-          ? rows.map(normalizeActivity)
-          : PLATFORM_ACTIVITY.map(normalizeActivity)
-        setActivities(normalized)
-      })
-      .catch(() => {
-        if (!cancelled) setActivities(PLATFORM_ACTIVITY.map(normalizeActivity))
-      })
-    return () => { cancelled = true }
-  }, [isDemoSession])
-
-  // ── Revenue Overview — Daily | Weekly | Monthly | Yearly series. Monthly
-  // tries the live revenue API first and always falls back to the realistic
-  // mock series when the API has no data, so the chart renders a meaningful
-  // progressing trend instead of an empty grid. ──
-  useEffect(() => {
-    // Sync state setup is wrapped in functions (matching applyDemoDashboard
-    // above) so the demo branch and retry loading state stay side-effect free.
-    const applyMockRevenue = () => setRevenue({ status: 'success', series: REVENUE_SERIES[revenuePeriod], period: revenuePeriod })
-    const beginRevenueLoading = () => setRevenue((prev) => ({ ...prev, status: 'loading' }))
-
-    if (isDemoSession) {
-      applyMockRevenue()
-      return undefined
-    }
-    if (revenuePeriod !== 'monthly') {
-      applyMockRevenue()
-      return undefined
-    }
-    let cancelled = false
-    const year = new Date().getFullYear()
-    beginRevenueLoading()
-    revenueApi.monthly(year)
-      .then((payload) => {
-        if (cancelled) return
-        const series = buildRevenueSeries(payload, year)
-        const hasData = series.length > 0 && series.some((point) => point.revenue > 0)
-        setRevenue(hasData ? { status: 'success', series, period: revenuePeriod } : { status: 'success', series: REVENUE_SERIES[revenuePeriod], period: revenuePeriod })
-      })
-      .catch(() => {
-        if (cancelled) return
-        setRevenue({ status: 'success', series: REVENUE_SERIES[revenuePeriod], period: revenuePeriod })
-      })
-    return () => { cancelled = true }
-  }, [isDemoSession, revenuePeriod])
-
-  // Opens the exact detail page for an activity's related record. Navigation is
-  // driven by the entity IDs carried on the activity (never by display name).
-  const handleActivityClick = (event) => {
-    const destination = resolveActivityDestination(event, {
-      subscriptionByOrganization: (orgId) => {
-        const match = SUBSCRIPTION_RECORDS.find(
-          (item) => String(item.organizationId) === String(orgId),
-        )
-        return match?.id
-      },
-    })
-    if (!destination) {
-      toast.error('Unable to open this activity. Please try again.')
-      return
-    }
-    try {
-      navigate(destination.path, { state: destination.state })
-    } catch {
-      toast.error('Unable to open this activity. Please try again.')
-    }
-  }
-
-  const handleOpenUpcomingSubscription = (item) => {
-    const id = item.id ?? item.subscriptionId
-    if (id) {
-      navigate(
-        ROUTES.SUPER_ADMIN.SUBSCRIPTION_DETAILS.replace(':subscriptionId', String(id)),
-        { state: { subscription: item } },
-      )
-      return
-    }
-    navigate(`${ROUTES.SUPER_ADMIN.SUBSCRIPTIONS}?status=expiring`)
-  }
-
-  // ── KPI derivation — demo sessions derive from the datasets directly so the
-  // dashboard, Organizations and Subscriptions pages always agree; live
-  // sessions prefer the dashboard API and fall back to the shared datasets. ──
-  const totalOrganizations = stats.totalOrganizations ?? 0
-  const activeOrganizations = stats.activeOrganizations ?? applyStatusOverrides(ORGANIZATIONS).filter((item) => item.status === 'active').length
-  const totalSubscriptions = subscriptions.length || SUPER_ADMIN_STATS.totalSubscriptions
-  const activeSubscriptions = subscriptions.filter((item) => item.isActive).length || SUPER_ADMIN_STATS.activeSubscriptions
-  const upcomingSubscriptionCount = subscriptions.filter((item) => item.status === 'expiring').length || SUPER_ADMIN_STATS.upcomingSubscriptions
-  const totalStudents = SUPER_ADMIN_STATS.totalStudents
-  const totalTutors = SUPER_ADMIN_STATS.totalTutors
-  const totalRevenue = REVENUE_SUMMARY.totalRevenue
-
-  // Upcoming subscriptions — only records flagged as expiring (within 30 days),
-  // ordered by days remaining. Critical = auto-renewal off or ≤ 7 days left.
-  const upcomingSubscriptions = subscriptions
-    .filter((item) => item.status === 'expiring')
-    .map((item) => {
-      const expiry = Date.parse(item.expiryDate ?? item.endDate ?? item.renewalDate)
-      const daysRemaining = Number.isFinite(expiry) ? Math.ceil((expiry - DASHBOARD_LOADED_AT) / 86400000) : null
-      return {
-        ...item,
-        daysRemaining,
-        critical: item.autoRenew === false || (daysRemaining !== null && daysRemaining <= 7),
-      }
-    })
-    .sort((a, b) => (a.daysRemaining ?? 999) - (b.daysRemaining ?? 999))
-
-  const kpiCards = [
-    { icon: Building2, label: 'Total Organizations', value: totalOrganizations, color: '#0f55f7', path: ROUTES.SUPER_ADMIN.ORGANIZATIONS },
-    { icon: CheckCircle2, label: 'Active Organizations', value: activeOrganizations, color: '#06b6a8', path: ROUTES.SUPER_ADMIN.ORGANIZATIONS },
-    { icon: CreditCard, label: 'Total Subscriptions', value: totalSubscriptions, color: '#2563eb', path: ROUTES.SUPER_ADMIN.SUBSCRIPTIONS },
-    { icon: Shield, label: 'Active Subscriptions', value: activeSubscriptions, color: '#10b981', path: ROUTES.SUPER_ADMIN.SUBSCRIPTIONS },
-    { icon: FileClock, label: 'Upcoming Subscriptions', value: upcomingSubscriptionCount, color: '#f59e0b', path: `${ROUTES.SUPER_ADMIN.SUBSCRIPTIONS}?status=expiring` },
-    { icon: DollarSign, label: 'Total Revenue', value: totalRevenue.toLocaleString('en-IN'), color: '#0ea5e9', path: ROUTES.SUPER_ADMIN.REVENUE },
-  ]
-
+/** Navy value badge drawn above the highest point of a chart. */
+function PeakBadge({ viewBox, text, end = false }) {
+  if (!viewBox) return null;
+  const width = Math.max(28, text.length * 8 + 16);
+  // On the last point the badge sits to the left of the dot so it stays inside the chart.
+  const x = viewBox.x + (viewBox.width ?? 0) / 2 - (end ? width / 2 - 12 : 0);
+  const y = viewBox.y;
   return (
-    <div className={`super-admin-command-center w-full p-2 sm:p-2.5 lg:p-3 ${CONTAINER}`}>
-      {/* ── Primary KPI Overview — the "how many" answers at a glance ── */}
-      <motion.div
-        variants={fadeUp}
-        initial={false}
-        animate="animate"
-        transition={{ duration: 0.4 }}
-        className="mb-2 grid grid-cols-2 gap-2 lg:grid-cols-3"
-      >
-        {kpiCards.map((card, index) => (
-          <PremiumKpiCard
-            key={card.label}
-            slim
-            icon={card.icon}
-            label={card.label}
-            value={card.value}
-            prefix={card.label === 'Total Revenue' ? '₹' : ''}
-            color={card.color}
-            delay={index * 0.03}
-            onClick={() => navigate(card.path)}
-          />
-        ))}
-      </motion.div>
+    <g>
+      <rect x={x - width / 2} y={y - 32} width={width} height={22} rx={6} fill="#0B1F4D" />
+      <text x={x} y={y - 17} textAnchor="middle" fill="#fff" fontSize={12} fontWeight={700}>{text}</text>
+    </g>
+  );
+}
 
-      {/* ── Revenue Overview — chart + granularity selector + revenue summary ── */}
-      <motion.div
-        variants={fadeUp}
-        initial={false}
-        animate="animate"
-        transition={{ duration: 0.4, delay: 0.05 }}
-        className="mb-3"
-      >
-        <DashboardSection
-          compact
-          title="Revenue Overview"
-          subtitle={`Revenue trends — ${REVENUE_PERIOD_LABELS[revenuePeriod]} (${(REVENUE_PERIOD_KPIS[revenuePeriod] || REVENUE_PERIOD_KPIS.monthly).comparison.label})`}
-          icon={TrendingUp}
-          action={
-            <div className="flex h-9 items-center gap-1 rounded-lg border border-slate-200 bg-slate-100/80 p-1 dark:border-slate-700 dark:bg-slate-800/60">
-              {REVENUE_PERIODS.map((period) => (
-                <button
-                  key={period.value}
-                  type="button"
-                  onClick={() => setRevenuePeriod(period.value)}
-                  aria-pressed={revenuePeriod === period.value}
-                  className={`rounded-md px-3 py-1.5 text-[11px] font-bold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
-                    revenuePeriod === period.value
-                      ? 'bg-blue-600 text-white shadow-sm'
-                      : 'text-slate-500 hover:bg-white hover:text-slate-800 dark:hover:bg-slate-700 dark:hover:text-white'
-                  }`}
-                >
-                  {period.label}
-                </button>
-              ))}
-            </div>
-          }
-        >
-          <div className="grid items-stretch gap-3 lg:grid-cols-[minmax(0,1.45fr)_minmax(360px,1fr)]">
-          <div className="flex h-48 items-center justify-center p-1">
-            {revenue.status === 'loading' ? (
-              <RevenueLoadingSkeleton />
-            ) : (
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={revenue.series} margin={{ top: 5, right: 8, left: 0, bottom: 0 }}>
-                  <defs>
-                    <linearGradient id="orgGradient" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#0f55f7" stopOpacity={0.2} />
-                      <stop offset="100%" stopColor="#0f55f7" stopOpacity={0} />
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
-                  <XAxis dataKey="period" tick={{ fontSize: 11, fill: '#94A3B8' }} axisLine={false} tickLine={false} />
-                  <YAxis width={52} domain={[0, 'auto']} tick={{ fontSize: 11, fill: '#94A3B8' }} axisLine={false} tickLine={false} tickFormatter={formatRevenueTick} />
-                  <Tooltip content={<RevenueTooltip />} cursor={{ stroke: '#94A3B8', strokeDasharray: '3 3' }} />
-                  <Area
-                    dataKey="revenue"
-                    stroke="#0f55f7"
-                    strokeWidth={2}
-                    fill="url(#orgGradient)"
-                    dot={{ r: 2.5, fill: '#0f55f7', strokeWidth: 0 }}
-                    activeDot={{ r: 5, fill: '#0f55f7', stroke: '#fff', strokeWidth: 2 }}
-                  />
-                </AreaChart>
-              </ResponsiveContainer>
-            )}
-          </div>
+function Empty({ children }) {
+  return <p className="grid h-[230px] place-items-center text-center text-sm text-slate-500">{children}</p>;
+}
 
-          {/* Revenue summary — the "how much" answers, consistent with the chart */}
-          <div className="grid grid-cols-2 gap-2">
-            {getRevenueMetrics(revenuePeriod).map((metric) => (
-              <MetricChip key={`${revenuePeriod}-${metric.key}`} icon={metric.icon} label={metric.label} value={metric.value} color={metric.color} sub={metric.sub} />
-            ))}
-          </div>
-          </div>
-        </DashboardSection>
-      </motion.div>
+function RangeSelect({ value, onChange, label }) {
+  return (
+    <select value={value} onChange={(e) => onChange(Number(e.target.value))} aria-label={`${label} period`}
+      className="h-9 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-[#0B1F4D] outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-900 dark:text-white">
+      {RANGES.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
+    </select>
+  );
+}
 
-      {/* ── Upcoming Subscriptions — organizations approaching expiry ── */}
-      <div className="grid items-start gap-3 lg:grid-cols-2">
-      <motion.div
-        variants={fadeUp}
-        initial={false}
-        animate="animate"
-        transition={{ duration: 0.4, delay: 0.1 }}
-        className="min-w-0"
-      >
-        <DashboardSection
-          compact
-          title="Upcoming Subscriptions"
-          subtitle="Organizations approaching renewal in the next 30 days"
-          icon={FileClock}
-          action={
-            <button
-              type="button"
-              onClick={() => navigate(`${ROUTES.SUPER_ADMIN.SUBSCRIPTIONS}?status=expiring`)}
-              className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 py-1.5 text-[11px] font-bold text-slate-500 transition-all hover:border-[#0f55f7]/30 hover:bg-[#0f55f7]/5 hover:text-[#0f55f7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0f55f7]/40 dark:border-slate-700 dark:bg-slate-800/50 dark:text-slate-300 dark:hover:bg-slate-800"
-            >
-              View All
-              <ArrowUpRight className="h-3.5 w-3.5" />
-            </button>
-          }
-        >
-          {upcomingSubscriptions.length ? (
-            <div className="custom-scrollbar max-h-[180px] overflow-auto rounded-xl border border-slate-200/90 dark:border-slate-700/80">
-              <table className="w-full min-w-[720px] text-left">
-                <thead className="sticky top-0 z-10 bg-slate-50/95 backdrop-blur-sm dark:bg-slate-800/95">
-                  <tr>
-                    <th className="px-6 py-3.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">Organization</th>
-                    <th className="px-6 py-3.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">Plan</th>
-                    <th className="px-6 py-3.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">Expiry Date</th>
-                    <th className="px-6 py-3.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">Days Remaining</th>
-                    <th className="px-6 py-3.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-700/50">
-                  {upcomingSubscriptions.map((item) => {
-                    const badge = getUpcomingBadge(item)
-                    return (
-                      <tr
-                        key={item.id ?? item.subscriptionId}
-                        onClick={() => handleOpenUpcomingSubscription(item)}
-                        className="cursor-pointer transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/40"
-                      >
-                        <td className="px-6 py-4">
-                          <div className="flex items-center gap-3">
-                            <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-blue-100 bg-blue-50 dark:border-blue-500/20 dark:bg-blue-500/10">
-                              <Building2 className="h-4 w-4 text-[#0f55f7]" />
-                            </div>
-                            <span className="block truncate text-sm font-bold text-slate-900 dark:text-white">
-                              {item.organizationName ?? item.organization?.name ?? 'Organization'}
-                            </span>
-                          </div>
-                        </td>
-                        <td className="px-6 py-4">
-                          <span className="inline-flex items-center rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-600 dark:bg-slate-700/50 dark:text-slate-300">
-                            {item.planName ?? item.plan ?? '-'}
-                          </span>
-                        </td>
-                        <td className="px-6 py-4 text-sm font-medium text-slate-600 dark:text-slate-300">
-                          {formatRenewalDate(item.expiryDate ?? item.endDate ?? item.renewalDate)}
-                        </td>
-                        <td className="px-6 py-4">
-                          <span className={`text-sm font-bold tabular-nums ${item.daysRemaining !== null && item.daysRemaining <= 7 ? 'text-red-500' : 'text-slate-700 dark:text-slate-200'}`}>
-                            {item.daysRemaining !== null ? `${item.daysRemaining} days` : '—'}
-                          </span>
-                        </td>
-                        <td className="px-6 py-4">
-                          <span className={`inline-flex items-center rounded-lg border px-2.5 py-0.5 text-xs font-semibold ${badge.classes}`}>
-                            {badge.label}
-                          </span>
-                        </td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
-            </div>
-          ) : (
-            <div className="grid min-h-[140px] place-items-center py-5 text-center">
-              <CheckCircle2 className="h-8 w-8 text-emerald-300 dark:text-emerald-500/50" />
-              <p className="mt-3 text-sm font-semibold text-slate-600 dark:text-slate-300">No subscriptions expiring soon</p>
-              <p className="mt-1 text-xs text-slate-400">No renewals are due in the next 30 days.</p>
-            </div>
-          )}
-        </DashboardSection>
-      </motion.div>
+/** Line with a soft area fill and a badge on the highest month. */
+function TrendLine({ data, money, id }) {
+  const peak = peakOf(data);
+  if (!peak) return <Empty>Nothing recorded in this period yet.</Empty>;
+  return (
+    <ResponsiveContainer width="100%" height={230}>
+      <AreaChart data={data} margin={{ top: 36, right: 16, left: 0, bottom: 0 }}>
+        <defs>
+          <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor={SERIES} stopOpacity={0.22} />
+            <stop offset="100%" stopColor={SERIES} stopOpacity={0} />
+          </linearGradient>
+        </defs>
+        <CartesianGrid vertical={false} stroke={GRID} />
+        <XAxis dataKey="month" tick={AXIS} tickLine={false} axisLine={false} />
+        <YAxis tick={AXIS} tickLine={false} axisLine={false} width={money ? 52 : 32} allowDecimals={false} tickFormatter={money ? compactMoney : undefined} />
+        <Tooltip cursor={{ stroke: SERIES, strokeDasharray: "3 3" }} content={<ChartTooltip money={money} />} />
+        <Area isAnimationActive={false} type="linear" dataKey="value" stroke={SERIES} strokeWidth={2.5} fill={`url(#${id})`} dot={{ r: 4, fill: SERIES, stroke: "#fff", strokeWidth: 2 }} activeDot={{ r: 6 }} />
+        <ReferenceDot x={peak.month} y={peak.value} r={6} fill={SERIES} stroke="#fff" strokeWidth={2} label={<PeakBadge end={peak.index === data.length - 1} text={money ? inr.format(peak.value) : String(peak.value)} />} />
+      </AreaChart>
+    </ResponsiveContainer>
+  );
+}
 
-      {/* ── Recent Platform Activity ── */}
-      <motion.div
-        variants={fadeUp}
-        initial={false}
-        animate="animate"
-        transition={{ duration: 0.4, delay: 0.15 }}
-        className="min-w-0"
-      >
-        <DashboardSection
-          compact
-          title="Recent Platform Activity"
-          subtitle="Latest platform-wide events"
-          icon={Activity}
-        >
-          {activities.length ? (
-            <ol className="custom-scrollbar max-h-[180px] divide-y divide-slate-100 overflow-auto dark:divide-slate-700/50">
-              {activities.map((event) => {
-                const isDanger = event.tone === 'danger'
-                const isSuccess = event.tone === 'success'
-                const isMuted = event.tone === 'muted'
-                const ActivityIcon = isDanger ? Ban : isSuccess ? CheckCircle2 : isMuted ? FileClock : Building2
-                return (
-                  <li key={event.id}>
-                    <button
-                      type="button"
-                      onClick={() => handleActivityClick(event)}
-                      aria-label={`Open ${event.title} — ${event.organization}`}
-                      title={`Open ${event.title} — ${event.organization}`}
-                      className="group flex w-full cursor-pointer items-center gap-3 rounded-xl px-2 py-2.5 text-left transition-all duration-150 hover:bg-slate-50 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0f55f7]/30 dark:hover:bg-slate-800/40"
-                    >
-                      <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-full ${isDanger ? 'bg-red-50 text-red-500 dark:bg-red-500/10' : isSuccess ? 'bg-emerald-50 text-emerald-500 dark:bg-emerald-500/10' : isMuted ? 'bg-slate-100 text-slate-400 dark:bg-slate-800' : 'bg-blue-50 text-[#0f55f7] dark:bg-blue-500/10'}`}>
-                        <ActivityIcon className="h-3.5 w-3.5" />
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-semibold text-slate-800 transition-colors group-hover:text-slate-950 dark:text-slate-100 dark:group-hover:text-white">{event.title}</span>
-                        <span className="mt-0.5 block truncate text-xs text-slate-400">{event.organization}</span>
-                      </span>
-                      <time className="shrink-0 text-[11px] font-medium text-slate-400">{formatActivityTime(event.time)}</time>
-                      <ArrowUpRight className="h-4 w-4 shrink-0 text-slate-300 opacity-0 transition-all duration-150 group-hover:translate-x-0.5 group-hover:text-[#0f55f7] group-hover:opacity-100 dark:text-slate-600 dark:group-hover:text-[#6aa0ff]" />
-                    </button>
-                  </li>
-                )
-              })}
-            </ol>
-          ) : (
-            <div className="grid place-items-center py-10 text-center">
-              <Activity className="h-8 w-8 text-slate-300 dark:text-slate-600" />
-              <p className="mt-3 text-sm font-semibold text-slate-600 dark:text-slate-300">No recent activity</p>
-              <p className="mt-1 text-xs text-slate-400">Platform events will appear here as they happen.</p>
-            </div>
-          )}
-        </DashboardSection>
-      </motion.div>
+/** Columns; the highest month is solid and badged, the rest lighter. */
+function GrowthBars({ data }) {
+  const peak = peakOf(data);
+  if (!peak) return <Empty>No new organizations in this period.</Empty>;
+  return (
+    <ResponsiveContainer width="100%" height={230}>
+      <BarChart data={data} margin={{ top: 36, right: 8, left: 0, bottom: 0 }}>
+        <CartesianGrid vertical={false} stroke={GRID} />
+        <XAxis dataKey="month" tick={AXIS} tickLine={false} axisLine={false} />
+        <YAxis tick={AXIS} tickLine={false} axisLine={false} width={32} allowDecimals={false} />
+        <Tooltip cursor={{ fill: "rgba(29,91,240,0.06)" }} content={<ChartTooltip />} />
+        <Bar isAnimationActive={false} dataKey="value" radius={[4, 4, 0, 0]} maxBarSize={30}>
+          {data.map((r, i) => <Cell key={r.month} fill={i === peak.index ? SERIES : SERIES_SOFT} />)}
+        </Bar>
+        <ReferenceDot x={peak.month} y={peak.value} r={0} label={<PeakBadge end={peak.index === data.length - 1} text={String(peak.value)} />} />
+      </BarChart>
+    </ResponsiveContainer>
+  );
+}
+
+function StatusDonut({ rows }) {
+  const total = rows.reduce((s, r) => s + r.count, 0);
+  const shown = rows.filter((r) => r.count > 0);
+  return (
+    <div className="flex flex-col items-center gap-6 sm:flex-row sm:justify-around">
+      <div className="relative h-[190px] w-[190px] shrink-0">
+        <ResponsiveContainer width="100%" height="100%">
+          <PieChart>
+            <Pie isAnimationActive={false} data={shown.length ? shown : [{ name: "none", count: 1 }]} dataKey="count" nameKey="label" innerRadius={62} outerRadius={88} paddingAngle={shown.length > 1 ? 2 : 0} stroke="#fff" strokeWidth={2} startAngle={90} endAngle={-270}>
+              {(shown.length ? shown : [{ name: "none" }]).map((r) => <Cell key={r.name} fill={STATUS_COLOR[r.name] ?? "#E2E8F0"} />)}
+            </Pie>
+            {shown.length > 0 && <Tooltip formatter={(v, n) => [v, n]} />}
+          </PieChart>
+        </ResponsiveContainer>
+        <div className="pointer-events-none absolute inset-0 grid place-items-center text-center">
+          <div><p className="text-4xl font-extrabold leading-none text-[#0B1F4D] dark:text-white">{total}</p><p className="mt-1 text-sm font-semibold text-slate-500">Total</p></div>
+        </div>
       </div>
+      <ul className="w-full max-w-[220px] space-y-3">
+        {rows.map((r) => (
+          <li key={r.name} className="flex items-center justify-between gap-3 text-sm">
+            <span className="flex items-center gap-2.5 text-slate-700 dark:text-slate-200"><span aria-hidden="true" className="h-3 w-3 rounded-full" style={{ background: STATUS_COLOR[r.name] ?? "#94A3B8" }} />{r.label}</span>
+            <span className="font-bold tabular-nums text-[#0B1F4D] dark:text-white">{r.count}</span>
+          </li>
+        ))}
+      </ul>
     </div>
-  )
+  );
+}
+
+function PlanBars({ rows }) {
+  const max = Math.max(1, ...rows.map((r) => r.count));
+  if (!rows.length) return <Empty>No active subscriptions.</Empty>;
+  return (
+    <ul className="space-y-5 py-2">
+      {rows.map((r) => (
+        <li key={r.name} className="grid grid-cols-[minmax(0,7rem)_1fr_auto] items-center gap-4 text-sm" title={`${r.name}: ${r.count}`}>
+          <span className="truncate font-semibold text-slate-700 dark:text-slate-200">{r.name}</span>
+          <span className="h-2.5 rounded-full bg-slate-100 dark:bg-slate-800">
+            <span className="block h-2.5 rounded-full" style={{ width: `${(r.count / max) * 100}%`, minWidth: r.count ? 8 : 0, background: SERIES }} />
+          </span>
+          <span className="w-6 text-right font-bold tabular-nums text-[#0B1F4D] dark:text-white">{r.count}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** A compact three-column list with a header row (not a <table>, so the global table styles stay out). */
+function MiniTable({ columns, rows, empty }) {
+  if (!rows.length) return <p className="py-8 text-center text-sm text-slate-500">{empty}</p>;
+  const grid = { gridTemplateColumns: columns.map((c) => c.width ?? "minmax(0,1fr)").join(" ") };
+  return (
+    <div role="table" className="text-sm">
+      <div role="row" className="grid gap-3 border-b border-slate-100 pb-2 text-xs font-bold text-slate-500 dark:border-slate-800" style={grid}>
+        {columns.map((c) => <span key={c.label} role="columnheader" className={c.align === "right" ? "text-right" : ""}>{c.label}</span>)}
+      </div>
+      {rows.map((row) => (
+        <div key={row.key} role="row" className="grid items-center gap-3 border-b border-slate-100 py-2.5 last:border-0 dark:border-slate-800" style={grid}>
+          {row.cells.map((cell, i) => <span key={i} role="cell" className={`min-w-0 ${columns[i].align === "right" ? "text-right" : ""}`}>{cell}</span>)}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function ViewAll({ to }) {
+  return <Link to={to} className="inline-flex items-center gap-1 text-sm font-bold text-blue-600 hover:text-blue-700 dark:text-blue-400">View All <ArrowRight className="h-4 w-4" aria-hidden="true" /></Link>;
+}
+
+function LiveDashboard() {
+  const navigate = useNavigate();
+  const { user } = useAuth();
+  const [state, setState] = useState({ status: "loading" });
+  const [revenueMonths, setRevenueMonths] = useState(12);
+  const [growthMonths, setGrowthMonths] = useState(12);
+  const [studentMonths, setStudentMonths] = useState(12);
+
+  const load = useCallback(async () => {
+    setState((s) => ({ ...s, status: s.data ? "refreshing" : "loading" }));
+    try {
+      const data = await dashboardApi.superAdminDashboard();
+      setState({ status: "success", data });
+    } catch (error) {
+      setState({ status: "error", error: getApiErrorMessage(error, "Platform figures could not be loaded.") });
+    }
+  }, []);
+
+  useEffect(() => {
+    // Initial load of the platform figures.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    load();
+  }, [load]);
+
+  const name = String(user?.name || user?.fullName || "Super Admin");
+  const header = (
+    <header className="flex flex-wrap items-start justify-between gap-4">
+      <div>
+        <h1 className="text-3xl font-extrabold tracking-tight text-[#0B1F4D] dark:text-white">Welcome back, {name}!</h1>
+        <p className="mt-1.5 text-[15px] text-slate-600 dark:text-slate-300">
+          Here&apos;s what&apos;s happening with your Kini EduHub platform.
+          {state.data?.generatedAt && <span className="ml-1 text-slate-500">Updated {formatDateTime(state.data.generatedAt)}.</span>}
+        </p>
+      </div>
+      <HeaderButton onClick={load} disabled={state.status === "loading" || state.status === "refreshing"}>
+        <RefreshCw className={`h-4 w-4 ${state.status === "refreshing" ? "animate-spin" : ""}`} aria-hidden="true" /> Refresh
+      </HeaderButton>
+    </header>
+  );
+
+  if (state.status === "loading") {
+    return (
+      <ListPage>
+        {header}
+        <div className="grid grid-cols-2 gap-3 xl:grid-cols-4" aria-busy="true" aria-label="Loading dashboard">
+          {Array.from({ length: 8 }, (_, i) => <div key={i} className="h-24 animate-pulse rounded-2xl bg-slate-200/70 dark:bg-slate-800" />)}
+        </div>
+      </ListPage>
+    );
+  }
+  if (state.status === "error") {
+    return (
+      <ListPage>
+        {header}
+        <div role="alert" className="flex flex-col items-center gap-3 rounded-2xl border border-slate-200 bg-white p-10 text-center dark:border-slate-800 dark:bg-slate-900">
+          <AlertTriangle className="h-6 w-6 text-rose-500" />
+          <p className="text-sm text-slate-600 dark:text-slate-300">{state.error}</p>
+          <button type="button" onClick={load} className="rounded-xl border px-4 py-2 text-sm font-bold dark:border-slate-700">Try again</button>
+        </div>
+      </ListPage>
+    );
+  }
+
+  const d = state.data;
+  const canRevenue = d.canViewRevenue !== false;
+  const canAudit = d.canViewAudit !== false;
+  const R = ROUTES.SUPER_ADMIN;
+  const newThisMonth = Number(d.organizationGrowth?.at(-1)?.value ?? 0);
+  const cards = [
+    { icon: Building2, label: "Total Organizations", value: d.totalOrganizations, accent: "blue", path: R.ORGANIZATIONS, trend: newThisMonth > 0 ? `+${newThisMonth} this month` : undefined },
+    { icon: CheckCircle2, label: "Organizations on a Plan", value: d.activeOrganizations, accent: "green", path: R.ORGANIZATIONS },
+    { icon: ClipboardCheck, label: "Pending Approvals", value: d.pendingApprovals, accent: "orange", path: R.APPROVALS },
+    { icon: Ban, label: "Suspended Organizations", value: d.suspendedOrganizations, accent: "red", path: R.ORGANIZATIONS },
+    { icon: CalendarX2, label: "Expired Subscriptions", value: d.expiredSubscriptions, accent: "purple", path: R.SUBSCRIPTIONS },
+    { icon: CreditCard, label: "Active Subscriptions", value: d.activeSubscriptions, accent: "cyan", path: R.SUBSCRIPTIONS },
+    { icon: GraduationCap, label: "Total Students", value: d.totalStudents, accent: "blue" },
+    { icon: UserCheck, label: "Total Mentors", value: d.totalMentors, accent: "purple" },
+  ];
+
+  const revenue = series(d.monthlyRevenue, revenueMonths);
+  const revenueTotal = revenue.reduce((s, r) => s + r.value, 0);
+  const growth = series(d.organizationGrowth, growthMonths);
+  const students = series(d.enrollmentGrowth, studentMonths);
+  const statusRows = (d.organizationStatus ?? []).map((s) => ({ ...s, label: STATUS_LABEL[s.name] ?? s.name }));
+  const planRows = d.planDistribution ?? [];
+
+  return (
+    <ListPage>
+      {header}
+
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        {cards.map((c) => (
+          <KPI key={c.label} label={c.label} value={c.value} icon={c.icon} accent={c.accent} trend={c.trend} trendType="positive"
+            onClick={c.path ? () => navigate(c.path) : undefined} showArrow={Boolean(c.path)} />
+        ))}
+      </div>
+
+      <div className="grid gap-5 xl:grid-cols-2">
+        {canRevenue && (
+          <Panel title="Monthly Revenue" Icon={BarChart3} tone="blue"
+            description={`Verified subscription payments by verification month · ${inr.format(revenueTotal)} in this period`}
+            action={<RangeSelect value={revenueMonths} onChange={setRevenueMonths} label="Monthly revenue" />}>
+            <TrendLine data={revenue} money id="revenueFill" />
+          </Panel>
+        )}
+        <Panel title="Organization Growth" description="New organizations per month" Icon={BarChart3} tone="blue" className={canRevenue ? "" : "xl:col-span-2"}
+          action={<RangeSelect value={growthMonths} onChange={setGrowthMonths} label="Organization growth" />}>
+          <GrowthBars data={growth} />
+        </Panel>
+      </div>
+
+      <div className="grid gap-5 lg:grid-cols-2 xl:grid-cols-[1.15fr_1.15fr_1fr]">
+        <Panel title="Student Growth" description="New course enrollments per month, all institutes" Icon={BarChart3} tone="blue"
+          action={<RangeSelect value={studentMonths} onChange={setStudentMonths} label="Student growth" />}>
+          <TrendLine data={students} id="studentFill" />
+        </Panel>
+        <Panel title="Organizations by Status" description="Active vs inactive" Icon={PieIcon} tone="blue">
+          <StatusDonut rows={statusRows} />
+        </Panel>
+        <Panel title="Subscription Plans" description="Active subscriptions per plan" Icon={Layers} tone="blue" className="lg:col-span-2 xl:col-span-1">
+          <PlanBars rows={planRows} />
+        </Panel>
+      </div>
+
+      <div className="grid gap-5 lg:grid-cols-2 xl:grid-cols-[1fr_1fr_1fr]">
+        <Panel title="Recent Pending Approvals" Icon={ClipboardCheck} tone="blue" action={<ViewAll to={R.APPROVALS} />}>
+          <MiniTable empty="No applications waiting."
+            columns={[{ label: "Institute Name" }, { label: "Registration Date" }, { label: "Status", width: "5.5rem", align: "right" }]}
+            rows={(d.pendingApprovalsList ?? []).map((o) => ({
+              key: o.organizationId,
+              cells: [
+                <span className="block truncate font-semibold text-slate-800 dark:text-slate-100" title={o.organizationName}>{o.organizationName}</span>,
+                <span className="text-slate-600 dark:text-slate-300">{formatDateTime(o.createdDate)}</span>,
+                <span className="rounded-full bg-orange-50 px-2.5 py-1 text-xs font-bold text-orange-700 dark:bg-orange-500/15 dark:text-orange-300">Pending</span>,
+              ],
+            }))} />
+        </Panel>
+        <Panel title="Upcoming Renewals" Icon={CalendarClock} tone="blue" action={<ViewAll to={R.SUBSCRIPTIONS} />}>
+          <MiniTable empty="No renewals due in the next 30 days."
+            columns={[{ label: "Institute Name" }, { label: "Renewal Date" }, { label: "Days Left", width: "5.5rem", align: "right" }]}
+            rows={(d.upcomingRenewals ?? []).map((s) => ({
+              key: s.subscriptionId,
+              cells: [
+                <span className="block min-w-0">
+                  <span className="block truncate font-semibold text-slate-800 dark:text-slate-100" title={s.organizationName}>{s.organizationName}</span>
+                  <span className="block truncate text-xs text-slate-500">{s.planName}{canRevenue && s.price ? ` · ${inr.format(s.price)}` : ""}</span>
+                </span>,
+                <span className="text-slate-600 dark:text-slate-300">{formatDate(s.expiryDate)}</span>,
+                <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${s.daysLeft <= 7 ? "bg-rose-50 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300" : "bg-blue-50 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300"}`}>{s.daysLeft} days</span>,
+              ],
+            }))} />
+        </Panel>
+        <section className="relative overflow-hidden rounded-2xl border border-blue-100 bg-gradient-to-r from-white to-blue-50 shadow-sm lg:col-span-2 xl:col-span-1 dark:border-slate-800 dark:from-slate-900 dark:to-slate-900">
+          <div className="grid h-full min-h-[230px] grid-cols-[42%_1fr]">
+            <div className="relative">
+              <img src="/platform/pirnav-office.webp" width="1360" height="1020" loading="lazy" alt="Team members working on laptops at rows of desks in a bright, colourful office."
+                className="absolute inset-0 h-full w-full object-cover object-[35%_65%]" />
+              <span aria-hidden="true" className="absolute inset-y-0 right-0 w-16 bg-gradient-to-r from-transparent to-white dark:to-slate-900" />
+            </div>
+            <div className="flex flex-col justify-center gap-3 p-5">
+              <h2 className="text-xl font-extrabold leading-snug text-[#0B1F4D] dark:text-white">Grow your institute with Kini EduHub</h2>
+              <p className="text-sm text-slate-600 dark:text-slate-300">Powerful platform to manage your institute and reach more students.</p>
+              <Link to={ROUTES.AUTH.REGISTER_INSTITUTE} className="inline-flex w-fit items-center gap-2 rounded-full bg-orange-500 px-4 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-orange-600">
+                Register Your Institute <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </Link>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <div className="grid gap-5 xl:grid-cols-2">
+        <Panel title="Recently Registered" description="Newest organizations" Icon={Users} tone="blue" action={<ViewAll to={R.ORGANIZATIONS} />}>
+          <MiniTable empty="No organizations yet."
+            columns={[{ label: "Institute Name" }, { label: "Plan" }, { label: "Registered", width: "7rem", align: "right" }]}
+            rows={(d.recentOrganizations ?? []).map((o) => ({
+              key: o.organizationId,
+              cells: [
+                <button type="button" className="block max-w-full truncate text-left font-semibold text-slate-800 hover:text-orange-600 dark:text-slate-100"
+                  onClick={() => navigate(R.ORGANIZATION_DETAILS.replace(":organizationId", String(o.organizationId)))}>{o.organizationName}</button>,
+                <span className="text-slate-600 dark:text-slate-300">{o.planName || "No plan"}</span>,
+                <span className="text-slate-600 dark:text-slate-300">{formatDate(o.createdDate)}</span>,
+              ],
+            }))} />
+        </Panel>
+        {canAudit && (
+          <Panel title="Recent Platform Activity" description="From the audit log" Icon={Activity} tone="blue" action={<ViewAll to={R.AUDIT_LOGS} />}>
+            {d.recentActivity?.length ? (
+              <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+                {d.recentActivity.map((a) => (
+                  <li key={a.id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
+                    <span className="min-w-0 truncate">
+                      <span className="font-semibold text-slate-800 dark:text-slate-100">{activityLabel(a.action)}</span>
+                      {a.details && <span className="ml-2 text-xs text-slate-500">{a.details}</span>}
+                    </span>
+                    <time className="shrink-0 text-xs text-slate-500" dateTime={a.createdAt}>{formatDateTime(a.createdAt)}</time>
+                  </li>
+                ))}
+              </ul>
+            ) : <p className="py-8 text-center text-sm text-slate-500">No activity recorded yet.</p>}
+          </Panel>
+        )}
+      </div>
+    </ListPage>
+  );
+}
+
+/**
+ * Super Admin dashboard. Real sessions see only live API data; the demo
+ * login keeps its sample dashboard.
+ */
+export default function SuperAdminDashboard() {
+  const { user } = useAuth();
+  const isDemoSession = Boolean(user?.isDemo || String(user?.email || "").includes("demo"));
+  return isDemoSession ? <SuperAdminDemoDashboard /> : <LiveDashboard />;
 }

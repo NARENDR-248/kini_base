@@ -113,8 +113,8 @@ export default function MentorDirectoryPanel({
                 aria-selected={selected}
                 tabIndex={selected ? 0 : -1}
                 className={`mw-dir__item${selected ? " is-selected" : ""}`}
-                onClick={() => onSelect(mentor.id)}
-                onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onSelect(mentor.id); } }}
+                onClick={() => onSelect(mentor.id, { reveal: true })}
+                onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onSelect(mentor.id, { reveal: true }); } }}
               >
                 <MentorAvatar name={mentor.name} photo={photoFor(mentor)} status={mentor.status} />
                 <span className="mw-dir__text">

@@ -227,6 +227,19 @@ const revoked = [
   },
 ];
 
+/** Date shown on a certificate, e.g. "December 5, 2026". */
+export const formatIssueDate = (date = new Date()) =>
+  date.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
+
+/** Approved and every check passed: ready for "Issue all eligible". */
+export const isReadyToIssue = (item) =>
+  item.status === "Approved" && Boolean(item.identityVerified && item.assessmentPassed && item.feePaid);
+
+const issuedThisMonth = (item, now = new Date()) => {
+  const date = new Date(item.issuedDate);
+  return !Number.isNaN(date.getTime()) && date.getFullYear() === now.getFullYear() && date.getMonth() === now.getMonth();
+};
+
 export default function useCertificates() {
   const [records, setRecords] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -299,7 +312,7 @@ export default function useCertificates() {
         {
           status: "Issued",
           certificateNo: number,
-          issuedDate: "August 4, 2026",
+          issuedDate: formatIssueDate(),
         },
         `Certificate ${number} issued and student notified`,
       );
@@ -337,7 +350,13 @@ export default function useCertificates() {
     records,
     byStatus,
     auditLog,
-    stats: { eligible: 18, pending: 12, issuedMonth: 8, revoked: 2 },
+    // Counted from the records on screen, so the cards always match the tabs.
+    stats: {
+      eligible: byStatus.approved.filter(isReadyToIssue).length,
+      pending: byStatus.pending.length,
+      issuedMonth: byStatus.issued.filter((item) => issuedThisMonth(item)).length,
+      revoked: byStatus.revoked.length,
+    },
     verifyIdentity,
     rejectRequest,
     approve,

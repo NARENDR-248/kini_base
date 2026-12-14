@@ -4,7 +4,7 @@ namespace TalentSphereAPI.Services;
 
 public interface IEmployeeProfileService
 {
-    Task<EmployeeProfileResponseDto> GetAsync();
+    Task<EmployeeProfileResponseDto> GetAsync(bool revealSensitive = false);
     Task<PersonalInfoResponseDto> UpdatePersonalAsync(UpdatePersonalInfoDto dto);
     Task<BankInfoResponseDto> UpdateBankAsync(UpdateBankInfoDto dto);
     Task<List<EducationResponseDto>> SaveEducationAsync(SaveEducationDto dto);
@@ -15,6 +15,6 @@ public interface IEmployeeProfileService
     Task<List<DepartmentOptionDto>> GetDepartmentsAsync();
     Task<byte[]> GeneratePdfAsync();
 
-    Task<EmployeeProfileResponseDto> GetByEmployeeIdAsync(int employeeId);
+    Task<EmployeeProfileResponseDto> GetByEmployeeIdAsync(int employeeId, bool revealSensitive = false);
 }
 

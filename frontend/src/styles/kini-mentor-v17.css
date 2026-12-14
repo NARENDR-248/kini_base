@@ -483,8 +483,12 @@ html body [data-dashboard-role] .mv17-lkpi__bars i:nth-child(4) { height: 28px; 
 .mv17-lkpi--blue { --lk-soft: #e7effe; --lk-line: #d8e5fb; --lk-ink: #2f6fe4; }
 .mv17-lkpi--green { --lk-soft: #e3f7ec; --lk-line: #d2f0de; --lk-ink: #16a34a; }
 .mv17-lkpi--orange { --lk-soft: #fff0dd; --lk-line: #f8e2c5; --lk-ink: #ea8a0b; }
-.mv17-lkpi--purple { --lk-soft: #f1eafe; --lk-line: #e6dafa; --lk-ink: #7c3aed; }
+.mv17-lkpi--purple { --lk-soft: #f1eafe; --lk-line: #e6dafa; --lk-ink: #6d28d9; }
 .mv17-lkpi--pink { --lk-soft: #fde9f1; --lk-line: #f8d8e6; --lk-ink: #e0457b; }
+/* Live-class status tones (see features/mentor/utils/liveClassStatusTone.js); same inks as the .mv17-chip-- tones. */
+.mv17-lkpi--navy { --lk-soft: #eef2f7; --lk-line: #dde4ee; --lk-ink: #0f2a4a; }
+.mv17-lkpi--mint { --lk-soft: #e3f7ee; --lk-line: #cdeedf; --lk-ink: #0f8c5b; }
+.mv17-lkpi--rose { --lk-soft: #ffe8ec; --lk-line: #fbd3db; --lk-ink: #d12f55; }
 
 html body [data-dashboard-role] .mv17-lfilters { margin-bottom: 12px; padding: 12px; border: 1px solid #e6edf6; border-radius: 16px; background: #ffffff; box-shadow: 0 4px 14px rgba(15,42,74,.04); }
 html body [data-dashboard-role] .mv17-lfilters__row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }

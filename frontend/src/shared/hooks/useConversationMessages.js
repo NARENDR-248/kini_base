@@ -78,6 +78,9 @@ export function useConversationMessages(conversationId, onMarkedRead, viewerRole
         if (session.active) {
           await markConversationRead(conversationId)
           if (session.active) readCallback.current?.(conversationId)
+          // Reading a conversation also reads its chat notifications on the
+          // server; let the bell and the Notifications page refresh once.
+          if (initial) window.dispatchEvent(new Event('kini:notifications-changed'))
         }
       } catch (failure) {
         if (session.active) {

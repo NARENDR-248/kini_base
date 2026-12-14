@@ -264,10 +264,9 @@ namespace TalentSphereAPI.Repositories
                     .CountAsync(x =>
                         x.OrganizationId == organizationId &&
                         x.AttendanceDate == todayDateOnly &&
-                        string.Equals(
-                            x.Status,
-                            "Present",
-                            StringComparison.OrdinalIgnoreCase));
+                        // Runs in MySQL: string.Equals(..., OrdinalIgnoreCase) cannot be translated and made
+                        // this endpoint fail with 500. The column collation is already case-insensitive.
+                        x.Status == "Present");
 
             var onLeaveToday =
                 await _context.LeaveRequests

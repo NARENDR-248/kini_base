@@ -33,4 +33,10 @@ public class Employee : BaseEntity
     public ICollection<EmployeePermission> EmployeePermissions { get; set; }
     = new List<EmployeePermission>();
     public string? GoogleSubjectId { get; set; }
+
+    // HRMS Phase 1: last working day (days after it are not scheduled; access is governed by Status).
+    public DateOnly? ExitDate { get; set; }
+
+    // HRMS Phase 1 (D7): "Office" (shift rules) or "TeachingOnly" (verified teaching days decide payable days).
+    public string AttendanceMode { get; set; } = TalentSphereAPI.Models.StaffAttendance.AttendanceModes.Office;
 }

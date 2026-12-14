@@ -4,11 +4,11 @@ import toast from "react-hot-toast";
 import { CalendarDays, CheckCircle2, List, Radio, Video } from "lucide-react";
 import { useAuth } from "@shared/hooks/useAuth";
 import { getMentorSessionIdentity } from "../utils/mentorSessionIdentity";
-import { batchesForCourse, findById, getBatchMentorId, isModuleCompletedForBatch, modulesForBatch, normalizeMentorBatches, normalizeMentorCourses } from "../utils/mentorScheduleOptions";
+import { batchesForCourse, findById, getBatchMentorId, normalizeMentorBatches, normalizeMentorCourses } from "../utils/mentorScheduleOptions";
 import SchedulePage from "../../../pages/schedule/SchedulePage";
 import MentorPageHero from "../components/MentorPageHero";
 import ScheduleLiveClassDialog from "../components/ScheduleLiveClassDialog";
-import useCourseSyllabusModules from "@features/live-classes/hooks/useCourseSyllabusModules";
+import useScheduleModuleOptions from "@features/module-progress/hooks/useScheduleModuleOptions";
 import { ClassScheduleArt } from "../components/MentorHeroArt";
 import MentorLiveClasses from "./MentorLiveClasses";
 import MentorRecordedSessions from "./MentorRecordedSessions";
@@ -24,7 +24,7 @@ const tabs = [
   { id: "recordings", label: "Recordings", icon: Video },
 ];
 // Recording is off for a new class; the mentor turns it on explicitly.
-const emptyForm = { course: "", batch: "", moduleId: "", classTitle: "", description: "", mentorId: "", meetingPlatform: "", meetingLink: "", meetingId: "", meetingPassword: "", scheduledDate: "", startTime: "", endTime: "", status: "scheduled", isRecordingEnabled: false };
+const emptyForm = { course: "", batch: "", classType: "Regular", moduleId: "", topicId: "", classTitle: "", description: "", mentorId: "", meetingPlatform: "", meetingLink: "", meetingId: "", meetingPassword: "", scheduledDate: "", startTime: "", endTime: "", status: "scheduled", isRecordingEnabled: false };
 const rows = (value) => {
   if (Array.isArray(value)) return value;
   if (!value || typeof value !== "object") return [];
@@ -120,20 +120,22 @@ export default function MentorCalendar() {
   const setScheduleView = (view) => { const next = new URLSearchParams(params); if (view === "list") next.set("view", "list"); else next.delete("view"); setParams(next, { replace: true }); };
   const openScheduler = () => setSchedulerOpen(true);
   const [fieldErrors, setFieldErrors] = useState({});
-  // Syllabus modules of the selected course (GET .../courses/{id}/syllabus).
-  const courseModules = useCourseSyllabusModules(form.course, schedulerOpen);
-  // Completion is per batch: the same module can be done in one batch and open in another.
-  const syllabusModules = modulesForBatch(courseModules, form.batch);
+  // Modules this mentor may schedule for the selected batch and class type, from
+  // the batch's approved syllabus (GET /live-classes/module-options). Completion
+  // is per batch, so the list depends on the batch, not just the course.
+  const syllabusModules = useScheduleModuleOptions(form.batch, form.classType, schedulerOpen);
   const courseBatches = batchesForCourse(catalog.batches, findById(catalog.courses, form.course));
   const update = (key, value) => {
     setForm((current) => {
-      // A module completed in the newly chosen batch cannot stay selected.
-      if (key === "batch") return { ...current, batch: value, moduleId: isModuleCompletedForBatch(courseModules, current.moduleId, value) ? "" : current.moduleId };
+      // The module list depends on the batch and class type, and topics on the module.
+      if (key === "batch" || key === "classType") return { ...current, [key]: value, moduleId: "", topicId: "" };
+      if (key === "moduleId") return { ...current, moduleId: value, topicId: "" };
       if (key !== "course") return { ...current, [key]: value };
       // A new course invalidates its module, and the batch unless it is one of
       // this mentor's batches for the new course.
       const allowed = batchesForCourse(catalog.batches, findById(catalog.courses, value));
-      return { ...current, course: value, moduleId: "", batch: findById(allowed, current.batch) ? current.batch : "" };
+      const batch = findById(allowed, current.batch) ? current.batch : "";
+      return { ...current, course: value, moduleId: "", topicId: "", batch };
     });
     setFieldErrors((current) => (current[key] ? { ...current, [key]: "" } : current));
   };
@@ -149,14 +151,15 @@ export default function MentorCalendar() {
     else if (!findById(courseBatches, form.batch)) errors.batch = "Select one of your batches for this course.";
     // The backend requires a module (moduleId ≥ 1), so a class can't be
     // scheduled without one.
-    if (form.course && syllabusModules.status === "loading") errors.moduleId = "Modules are still loading.";
-    else if (form.course && syllabusModules.status === "error") errors.moduleId = "Modules couldn't be loaded. Close and reopen to try again.";
-    else if (syllabusModules.allCompleted) errors.moduleId = "All modules completed for this batch.";
-    else if (form.course && !syllabusModules.options.length) errors.moduleId = "This course has no syllabus modules. Add one before scheduling.";
-    else if (form.course && !form.moduleId) errors.moduleId = "Select a module.";
+    if (!form.batch) { /* the batch error explains it */ }
+    else if (syllabusModules.status === "loading") errors.moduleId = "Modules are still loading.";
+    else if (syllabusModules.status === "error") errors.moduleId = syllabusModules.error || "Modules couldn't be loaded. Close and reopen to try again.";
+    else if (!syllabusModules.options.length) errors.moduleId = syllabusModules.emptyReason || "No module can be scheduled for this batch.";
+    else if (!form.moduleId) errors.moduleId = "Select a module.";
     else if (form.moduleId) {
       const selectedModule = syllabusModules.options.find((option) => option.value === String(form.moduleId));
-      if (!selectedModule) errors.moduleId = "Select a module from this course.";
+      if (!selectedModule) errors.moduleId = "Select a module from this batch's syllabus.";
+      else if (form.topicId && !(selectedModule.topics ?? []).some((topic) => topic.value === String(form.topicId))) errors.topicId = "Select a topic of this module.";
       else if (selectedModule.completed) errors.moduleId = "This module is completed for this batch. Choose the next module.";
     }
     if (!form.classTitle.trim()) errors.classTitle = "Enter a class title.";
@@ -188,6 +191,8 @@ export default function MentorCalendar() {
       courseId,
       batchId,
       moduleId,
+      classType: form.classType === "Revision" ? "Revision" : "Regular",
+      topicId: form.topicId ? Number(form.topicId) : undefined,
       mentorId: numericMentorId,
       meetingPlatform: form.meetingPlatform.trim(),
       meetingLink: form.meetingLink.trim(),

@@ -47,18 +47,21 @@ import ScheduleClasses from "./ScheduleClasses";
 import { EntityHero, ProfileTabs, StatTile } from "@features/organization/components/profile/ProfileKit";
 import "./batch-detail-density.css";
 import { ORG_BANNERS } from "@features/organization/constants/orgBanners";
-import { ClipboardCheck, FileCheck2, Home, MonitorPlay } from "lucide-react";
+import { ClipboardCheck, FileCheck2, Home, ListChecks, MonitorPlay } from "lucide-react";
+import BatchCurriculumProgress from "@features/module-progress/components/BatchCurriculumProgress";
 
 const TAB_ICONS = {
   Overview: Home,
   "Schedule & Classes": CalendarDays,
   Students: MonitorPlay,
+  "Curriculum Progress": ListChecks,
   "Attendance Summary": ClipboardCheck,
   Assessments: FileCheck2,
 };
 const tabs = [
   "Overview",
   "Schedule & Classes",
+  "Curriculum Progress",
   "Students",
   "Attendance Summary",
   "Assessments",
@@ -718,6 +721,7 @@ export default function BatchDetail() {
             onRetry={loadSchedule}
           />
         )}
+        {tab === "Curriculum Progress" && <BatchCurriculumProgress batchId={batchId} />}
         {tab === "Students" && (
           <div className="space-y-3">
             <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-white px-4 py-3">

@@ -114,6 +114,7 @@ namespace TalentSphereAPI.Repositories
 
                 Modules =
                     course.Modules
+                        .Where(m => !m.IsArchived)
                         .OrderBy(m => m.ModuleNumber)
                         .Select(m =>
                             new SyllabusModuleDto
@@ -133,6 +134,7 @@ namespace TalentSphereAPI.Repositories
 
                                 Topics =
                                     m.Topics
+                                        .Where(t => !t.IsArchived)
                                         .OrderBy(t =>
                                             t.TopicNumber)
                                         .Select(t =>

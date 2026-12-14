@@ -28,5 +28,14 @@
 
         public DateTime CreatedDate { get; set; }
             = DateTime.UtcNow;
+
+        /// <summary>
+        /// Phase 7I (students only): the one session allowed to use this account. A new sign-in replaces it, so a
+        /// token naming any other session is refused. NULL when the student is signed out everywhere.
+        /// </summary>
+        public string? ActiveStudentSessionId { get; set; }
+
+        /// <summary>HRMS Phase 1 (D8): the staff session in use when the institute requires one active session.</summary>
+        public string? ActiveStaffSessionId { get; set; }
     }
 }

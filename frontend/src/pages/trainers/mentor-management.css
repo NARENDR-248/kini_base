@@ -241,6 +241,8 @@ html body [data-dashboard-role] .tutor-management-page {
   .mw-dir__summary button { display: inline-flex; align-items: center; gap: 4px; color: var(--mm-blue-ink); font-weight: 700; }
   .mw-dir__summary svg { width: 14px; height: 14px; }
   .mw-dir__list { display: grid; align-content: start; gap: 6px; max-height: 340px; margin: 0; padding: 10px; overflow-y: auto; list-style: none; overscroll-behavior: contain; }
+  /* Single column (phones, tablets): the list flows with the page instead of scrolling inside its own box. */
+  @media (max-width: 1179.98px) { .mw-dir__list { max-height: none; overflow: visible; } }
   @media (min-width: 1180px) { .mw-dir__list { flex: 1; max-height: none; min-height: 0; } }
   .mw-dir__item {
     display: flex;

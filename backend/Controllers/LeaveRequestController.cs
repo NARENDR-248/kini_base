@@ -148,6 +148,14 @@ namespace TalentSphereAPI.Controllers
                     data = result
                 });
             }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new
+                {
+                    success = false,
+                    message = ex.Message
+                });
+            }
             catch (KeyNotFoundException ex)
             {
                 return NotFound(new
@@ -195,6 +203,14 @@ namespace TalentSphereAPI.Controllers
                     message =
                         "Leave request rejected successfully.",
                     data = result
+                });
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new
+                {
+                    success = false,
+                    message = ex.Message
                 });
             }
             catch (KeyNotFoundException ex)

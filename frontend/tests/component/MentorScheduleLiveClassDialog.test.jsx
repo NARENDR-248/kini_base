@@ -14,6 +14,16 @@ vi.mock("../../src/features/live-classes/services/liveClassService", () => ({
 vi.mock("../../src/shared/services/courseService", () => ({
   courseService: { getSyllabus: vi.fn() },
 }));
+// Module options come per batch from the server (batch 20 → course 10, batch 21 → course 11).
+vi.mock("../../src/features/module-progress/services/moduleProgressApi", async (importOriginal) => ({
+  ...(await importOriginal()),
+  moduleProgressApi: {
+    moduleOptions: vi.fn(async (batchId) => {
+      const courseId = { 20: 10, 21: 11 }[batchId];
+      return { modules: [1, 2].map((n) => ({ moduleId: courseId * 100 + n, sequenceNumber: n, moduleName: `Unit ${n} of ${courseId}`, status: "Pending", topics: [] })), emptyReason: "" };
+    }),
+  },
+}));
 vi.mock("../../src/shared/services/mentorService", () => ({
   getMentorDashboardBatches: vi.fn(),
   getMentorDashboardClasses: vi.fn().mockResolvedValue([]),
@@ -87,8 +97,8 @@ it("starts with recording off and sends the backend's recordingEnabled field", a
 
   const set = (label, value) => fireEvent.change(field(dialog, label), { target: { value } });
   set(/^Course/, "10");
-  await waitFor(() => expect(within(field(dialog, /^Module/)).getByRole("option", { name: /Unit 1 of 10/ })).toBeTruthy());
   set(/^Batch/, "20");
+  await waitFor(() => expect(within(field(dialog, /^Module/)).getByRole("option", { name: /Unit 1 of 10/ })).toBeTruthy());
   set(/^Module/, "1001");
   set(/Class Title/, "Hooks deep dive");
   set(/^Date/, "2026-10-07");
@@ -107,12 +117,15 @@ it("starts with recording off and sends the backend's recordingEnabled field", a
   await waitFor(() => expect(screen.getByTestId('return-location')).toHaveTextContent('/mentor/dashboard'));
 });
 
-it("lists only the selected course's modules, requires one, and clears it when the course changes", async () => {
+it("lists only the selected batch's modules, requires one, and clears it when the course changes", async () => {
   const dialog = await openDialog();
   const moduleSelect = field(dialog, /^Module/);
   expect(moduleSelect).toBeDisabled();
 
   fireEvent.change(field(dialog, /^Course/), { target: { value: "10" } });
+  // Modules depend on the batch's approved syllabus version, so a batch is needed first.
+  expect(moduleSelect).toBeDisabled();
+  fireEvent.change(field(dialog, /^Batch/), { target: { value: "20" } });
   await waitFor(() => expect(moduleSelect).not.toBeDisabled());
   const values = Array.from(moduleSelect.options).map((option) => option.value).filter(Boolean);
   expect(values).toEqual(["1001", "1002"]);
@@ -126,10 +139,12 @@ it("lists only the selected course's modules, requires one, and clears it when t
 
   fireEvent.change(moduleSelect, { target: { value: "1002" } });
   fireEvent.change(field(dialog, /^Course/), { target: { value: "11" } });
-  await waitFor(() => expect(Array.from(field(dialog, /^Module/).options).map((option) => option.value).filter(Boolean)).toEqual(["1101", "1102"]));
   expect(field(dialog, /^Module/)).toHaveValue("");
   // Batches follow the course too.
   expect(Array.from(field(dialog, /^Batch/).options).map((option) => option.value).filter(Boolean)).toEqual(["21"]);
+  fireEvent.change(field(dialog, /^Batch/), { target: { value: "21" } });
+  await waitFor(() => expect(Array.from(field(dialog, /^Module/).options).map((option) => option.value).filter(Boolean)).toEqual(["1101", "1102"]));
+  expect(field(dialog, /^Module/)).toHaveValue("");
 });
 
 it("lets the mentor turn recording on, which is then sent", async () => {
@@ -140,8 +155,8 @@ it("lets the mentor turn recording on, which is then sent", async () => {
 
   const set = (label, value) => fireEvent.change(field(dialog, label), { target: { value } });
   set(/^Course/, "10");
-  await waitFor(() => expect(field(dialog, /^Module/)).not.toBeDisabled());
   set(/^Batch/, "20");
+  await waitFor(() => expect(field(dialog, /^Module/)).not.toBeDisabled());
   set(/^Module/, "1001");
   set(/Class Title/, "Recorded session");
   set(/^Date/, "2026-10-07");

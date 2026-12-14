@@ -31,7 +31,7 @@ namespace TalentSphereAPI.Services
             int courseId,
             IFormFile file);
 
-        Task<(string FilePath, string FileName)?> GetPdfAsync(
+        Task<CoursePdfLookup> GetPdfAsync(
             int courseId);
 
         Task<bool> DeleteAsync(

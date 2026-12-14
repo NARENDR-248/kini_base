@@ -28,52 +28,50 @@ export default function AssessmentResult() {
   const location = useLocation()
   const navigate = useNavigate()
   const [showAnswers, setShowAnswers] = useState(false)
-  const studentAssessmentId = location.state?.studentAssessmentId
+  const stateAttemptId = location.state?.studentAssessmentId
   const [apiResult, setApiResult] = useState(null)
-  const [loading, setLoading] = useState(Boolean(studentAssessmentId))
+  const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
 
   useEffect(() => {
     let mounted = true
-    if (!studentAssessmentId) return undefined
-    // GET /api/StudentAssessment/result/{id} — the backend's own scoring,
-    // never computed client-side.
-    assessmentService.getResult(studentAssessmentId)
+    // The attempt id normally arrives with the navigation. On a direct visit
+    // (new tab, bookmark) it is looked up from the student's own assessments.
+    const attemptId = stateAttemptId
+      ? Promise.resolve(stateAttemptId)
+      : assessmentService.getAvailableAssessments().then((list) =>
+          list.find((item) => String(item.assessmentId) === String(assessmentId) && item.alreadySubmitted)?.studentAssessmentId)
+    attemptId
+      // GET /api/StudentAssessment/result/{id} — the backend's own scoring,
+      // never computed client-side.
+      .then((id) => (id ? assessmentService.getResult(id) : null))
       .then((data) => { if (mounted) setApiResult(data) })
       .catch((error) => { if (mounted) setLoadError(getApiErrorMessage(error, 'Unable to load your result.')) })
       .finally(() => { if (mounted) setLoading(false) })
     return () => { mounted = false }
-  }, [studentAssessmentId])
+  }, [stateAttemptId, assessmentId])
 
   const assessment = location.state?.assessment ?? null
-  const result = apiResult
-    ? {
-        ...location.state,
-        totalQuestions: location.state?.totalQuestions,
-        score: apiResult.score,
-        percentage: apiResult.percentage,
-        passed: apiResult.result ? String(apiResult.result).toLowerCase().includes('pass') : undefined,
-        // StudentAssessment.answers (nullable StudentAssessmentAnswer[]) —
-        // present only if this backend deployment expands it on the result
-        // response; the entity schema is the only reference available
-        // (Swagger documents no response body for this endpoint), so this
-        // is read defensively and never fabricated if absent.
-        answers: Array.isArray(apiResult.answers) ? apiResult.answers : [],
-      }
-    : (!studentAssessmentId ? location.state : null)
+  const result = apiResult ? { ...location.state, ...apiResult } : null
 
-  const totalQuestions = Number(result?.totalQuestions ?? 0)
-  const correctAnswers = Number(result?.correctAnswers ?? result?.correct ?? result?.answers?.filter((a) => a.isCorrect)?.length ?? 0)
-  const skippedCount = Number(result?.skippedCount ?? result?.skipped ?? 0)
-  const wrongAnswers = Number(result?.wrongAnswers ?? result?.incorrect ?? Math.max(totalQuestions - correctAnswers - skippedCount, 0))
-  const answeredCount = Number(result?.answeredCount ?? Math.max(totalQuestions - skippedCount, 0))
-  const markedCount = Number(result?.markedCount ?? 0)
-  const score = Number(result?.score ?? correctAnswers)
-  const percentage = Number(result?.percentage ?? (totalQuestions > 0 ? Math.round((correctAnswers / totalQuestions) * 100) : 0))
-  const passPercentage = Number(result?.passPercentage ?? 70)
-  const passed = Boolean(result?.passed ?? percentage >= passPercentage)
+  // Every figure below is the server's. Answered and skipped are derived from
+  // the server's counts when it does not send them.
+  const count = (value) => (value === undefined || value === null ? null : Number(value))
+  const totalQuestions = Number(apiResult?.totalQuestions ?? 0)
+  const correctAnswers = Number(apiResult?.correctAnswers ?? 0)
+  const wrongAnswers = Number(apiResult?.wrongAnswers ?? 0)
+  const answeredCount = count(apiResult?.answeredCount) ?? correctAnswers + wrongAnswers
+  const skippedCount = count(apiResult?.skippedCount) ?? Math.max(totalQuestions - answeredCount, 0)
+  const score = Number(apiResult?.score ?? 0)
+  const totalMarks = count(apiResult?.totalMarks)
+  const passingMarks = count(apiResult?.passingMarks)
+  const percentage = Number(apiResult?.percentage ?? 0)
+  const passed = String(apiResult?.result ?? '').toLowerCase() === 'pass'
+  // Marked for review is kept by the exam page only, so it is known only when
+  // the student arrives straight from submitting.
+  const markedCount = count(location.state?.markedCount)
 
-  const answers = Array.isArray(result?.answers) ? result.answers : []
+  const answers = Array.isArray(apiResult?.answers) ? apiResult.answers : []
 
   if (loading) {
     return (
@@ -160,16 +158,18 @@ export default function AssessmentResult() {
               <Trophy className="mx-auto h-9 w-9 text-white/90" />
               <p className="mt-4 text-sm font-medium text-white/75">Percentage</p>
               <p className="mt-1 text-5xl font-black">{percentage}%</p>
-              <p className="mt-3 text-sm text-white/80">Pass mark: {passPercentage}%</p>
+              {passingMarks !== null && totalMarks !== null && (
+                <p className="mt-3 text-sm text-white/80">Pass mark: {passingMarks} of {totalMarks} marks</p>
+              )}
             </div>
 
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-              <StatCard icon={Trophy} label="Score" value={`${score}/${totalQuestions}`} tone="blue" />
+              <StatCard icon={Trophy} label="Score" value={totalMarks !== null ? `${score}/${totalMarks}` : score} tone="blue" />
               <StatCard icon={CheckCircle2} label="Correct Answers" value={correctAnswers} tone="emerald" />
               <StatCard icon={XCircle} label="Wrong Answers" value={wrongAnswers} tone="rose" />
               <StatCard icon={SkipForward} label="Skipped" value={skippedCount} tone="slate" />
-              <StatCard icon={ClipboardList} label="Answered" value={answeredCount} tone="purple" />
-              <StatCard icon={Flag} label="Marked" value={markedCount} tone="amber" />
+              <StatCard icon={ClipboardList} label="Answered" value={`${answeredCount}/${totalQuestions}`} tone="purple" />
+              {markedCount !== null && <StatCard icon={Flag} label="Marked" value={markedCount} tone="amber" />}
             </div>
           </div>
         </div>
@@ -182,27 +182,32 @@ export default function AssessmentResult() {
             <ArrowLeft className="h-4 w-4" />
             Back to Assessments
           </button>
-          <button
-            onClick={() => navigate(`/student/assessments/${assessmentId}/instructions`)}
-            className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"
-          >
-            <RotateCcw className="h-4 w-4" />
-            Retake Assessment
-          </button>
-          <button
-            onClick={() => setShowAnswers((value) => !value)}
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#2563EB] to-[#7C3AED] px-5 py-3 text-sm font-semibold text-white shadow-sm hover:brightness-110"
-          >
-            <Eye className="h-4 w-4" />
-            View Answers
-          </button>
+          {/* A passed assessment cannot be retaken (the server refuses it). */}
+          {!passed && (
+            <button
+              onClick={() => navigate(`/student/assessments/${assessmentId}/instructions`)}
+              className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              <RotateCcw className="h-4 w-4" />
+              Retake Assessment
+            </button>
+          )}
+          {/* Shown only when the result carries per-question answers. */}
+          {answers.length > 0 && (
+            <button
+              onClick={() => setShowAnswers((value) => !value)}
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#2563EB] to-[#7C3AED] px-5 py-3 text-sm font-semibold text-white shadow-sm hover:brightness-110"
+            >
+              <Eye className="h-4 w-4" />
+              View Answers
+            </button>
+          )}
         </div>
 
         {showAnswers && (
           <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
             <h2 className="text-lg font-bold text-slate-900">Answers</h2>
             <div className="mt-4 space-y-3">
-              {answers.length === 0 && <p className="text-sm text-slate-500">Answer review is not available for this result.</p>}
               {answers.map((answer, index) => {
                 const question = answer.question || {}
                 const options = Array.isArray(question.options) ? question.options : []

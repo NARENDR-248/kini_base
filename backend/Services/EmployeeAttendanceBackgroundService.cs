@@ -87,6 +87,7 @@ namespace TalentSphereAPI.Services
                         !x.CheckOut.HasValue &&
                         !x.IsLateCheckout &&
                         x.Status != EmployeeAttendanceStatus.OnLeave.ToString() &&
+                        x.Status != "ON_LEAVE" &&
                         !x.IsDeleted)
                     .ToListAsync(cancellationToken);
 
@@ -97,10 +98,9 @@ namespace TalentSphereAPI.Services
 
             foreach (var attendance in attendanceRecords)
             {
+                // HRMS Phase 0 (B10): only the flag and a remark. The attendance status (PRESENT, LATE, ...)
+                // is no longer overwritten with "LateCheckout", which made present days vanish from counts.
                 attendance.IsLateCheckout = true;
-
-                attendance.Status =
-                    EmployeeAttendanceStatus.LateCheckout.ToString();
 
                 // ----------------------------------------------------
                 // Preserve existing remarks

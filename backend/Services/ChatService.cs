@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using System.Security.Claims;
 using TalentSphereAPI.Data;
 using TalentSphereAPI.DTOs.Chat;
+using TalentSphereAPI.Enums;
 using TalentSphereAPI.Models;
 using TalentSphereAPI.Services.Tenancy;
 using TalentSphereAPI.SignalR;
@@ -586,7 +587,10 @@ namespace TalentSphereAPI.Services
                     message:
                         string.IsNullOrWhiteSpace(messageText)
                             ? "Attachment"
-                            : messageText);
+                            : messageText,
+
+                    messageId:
+                        message.MessageId);
 
             return messageDto;
         }
@@ -936,6 +940,29 @@ namespace TalentSphereAPI.Services
                 throw new UnauthorizedAccessException(
                     "Only Mentor and Student users can use chat.");
             }
+
+            // Opening a conversation also reads its "New Chat Message" notifications, so the bell
+            // and the Notifications page agree with the chat. Only the caller's own rows are
+            // touched: the conversation was authorized above, and the recipient is matched to it.
+            var isMentor =
+                recipientSenderType == "Mentor";
+
+            var readAt =
+                DateTime.UtcNow;
+
+            await _context.Notifications
+                .Where(x =>
+                    !x.IsRead &&
+                    x.ReferenceType ==
+                        ReferenceType.ChatConversation &&
+                    x.ReferenceId ==
+                        conversation.ConversationId &&
+                    (isMentor
+                        ? x.MentorId == conversation.MentorId
+                        : x.StudentId == conversation.StudentId))
+                .ExecuteUpdateAsync(x => x
+                    .SetProperty(n => n.IsRead, true)
+                    .SetProperty(n => n.ReadAt, readAt));
 
             var messages =
                 await _context.ChatMessages

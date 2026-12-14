@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback } from "react";
+﻿import { useState, useEffect, useMemo, useCallback } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import MentorPageHeader from "../components/MentorPageHeader";
 import { motion, AnimatePresence } from "framer-motion";
@@ -16,6 +16,7 @@ import {
   RefreshCw,
   ExternalLink,
   UserCheck,
+  ClipboardCheck,
   UserX,
   StopCircle,
   BookOpen,
@@ -59,8 +60,11 @@ import { canJoinLiveClass, getLiveClassLifecycleStatus, normalizeAttendanceRows 
 import JitsiMeetingModal from "@shared/components/JitsiMeetingModal";
 import { MEETING_PLATFORM_OPTIONS, toModuleId } from "@features/live-classes/utils/liveClassOptions";
 import { liveClassFieldErrors, liveClassSaveErrorMessage, logLiveClassSaveError } from "@features/live-classes/utils/liveClassSaveError";
-import useCourseSyllabusModules from "@features/live-classes/hooks/useCourseSyllabusModules";
+import useScheduleModuleOptions from "@features/module-progress/hooks/useScheduleModuleOptions";
+import { CLASS_TYPES } from "@features/module-progress/services/moduleProgressApi";
+import ClassReportDialog from "@features/module-progress/components/ClassReportDialog";
 import { filenameFromDisposition, triggerFileDownload } from "@shared/utils/download";
+import { liveClassStatusTone } from "../utils/liveClassStatusTone";
 
 const SCHEDULED_CLASSES_STORAGE_KEY = "mentorScheduledLiveClasses";
 
@@ -419,6 +423,8 @@ export default function MentorLiveClasses({ initialStatus = "all", allowCreate =
     courseId: "",
     batchId: "",
     moduleId: "",
+    classType: "Regular",
+    topicId: "",
     scheduledDate: "",
     startTime: "",
     endTime: "",
@@ -427,10 +433,12 @@ export default function MentorLiveClasses({ initialStatus = "all", allowCreate =
     recordingEnabled: true,
   });
   const [formErrors, setFormErrors] = useState({});
-  // Syllabus modules of the entered course; the class needs one (moduleId ≥ 1).
-  const courseModules = useCourseSyllabusModules(createForm.courseId, showCreateModal);
-  // Only a module of the current course's syllabus counts as chosen.
+  // Modules of the batch's approved syllabus that this mentor may schedule for the
+  // chosen class type (GET /live-classes/module-options); the class needs one.
+  const courseModules = useScheduleModuleOptions(Number(createForm.batchId) > 0 ? createForm.batchId : "", createForm.classType, showCreateModal);
+  // Only a module offered for this batch counts as chosen.
   const moduleChosen = courseModules.options.some((option) => option.value === String(createForm.moduleId));
+  const chosenModule = courseModules.options.find((option) => option.value === String(createForm.moduleId));
 
   // ── View Details Modal ───────────────────────────────────
   const [viewingClass, setViewingClass] = useState(null);
@@ -441,6 +449,8 @@ export default function MentorLiveClasses({ initialStatus = "all", allowCreate =
 
   // ── Cancel Confirmation ───────────────────────────────────
   const [cancelConfirmClass, setCancelConfirmClass] = useState(null);
+  // ── Class completion report (what was taught; drives module progress) ──
+  const [reportClassId, setReportClassId] = useState(null);
   const [cancelling, setCancelling] = useState(false);
 
   // Tracks which single class currently has a start/end/cancel request in
@@ -1029,10 +1039,10 @@ export default function MentorLiveClasses({ initialStatus = "all", allowCreate =
       errors.batchId = "A valid batch ID is required";
     // The backend rejects a new class without a module (moduleId ≥ 1). Edit
     // sends one only when a module of the course is chosen.
-    const courseEntered = Number(createForm.courseId) > 0;
-    if (courseEntered && courseModules.status === "loading") errors.moduleId = "Modules are still loading";
-    else if (!editingClass && courseEntered && courseModules.status === "error") errors.moduleId = "Modules couldn't be loaded for this course";
-    else if (!editingClass && courseEntered && !courseModules.options.length) errors.moduleId = "This course has no syllabus modules. Add one before scheduling";
+    const batchEntered = Number(createForm.batchId) > 0;
+    if (batchEntered && courseModules.status === "loading") errors.moduleId = "Modules are still loading";
+    else if (!editingClass && batchEntered && courseModules.status === "error") errors.moduleId = courseModules.error || "Modules couldn't be loaded for this batch";
+    else if (!editingClass && batchEntered && !courseModules.options.length) errors.moduleId = courseModules.emptyReason || "No module can be scheduled for this batch";
     else if (!editingClass && (!moduleChosen || !toModuleId(createForm.moduleId)))
       errors.moduleId = "Module is required";
     if (!createForm.mentorId || !Number.isInteger(Number(createForm.mentorId)) || Number(createForm.mentorId) <= 0)
@@ -1063,6 +1073,8 @@ export default function MentorLiveClasses({ initialStatus = "all", allowCreate =
       courseId: "",
       batchId: "",
       moduleId: "",
+      classType: "Regular",
+      topicId: "",
       // Unlike openEditModal/the launch-context effect below, this entry
       // point previously never set mentorId at all — createForm.mentorId
       // stayed undefined, so validateCreateForm's "A valid mentor is
@@ -1096,6 +1108,8 @@ export default function MentorLiveClasses({ initialStatus = "all", allowCreate =
       courseId: String(context.courseId ?? ""),
       batchId: String(context.batchId ?? ""),
       moduleId: "",
+      classType: "Regular",
+      topicId: "",
       mentorId: mentorId ? String(mentorId) : "",
       scheduledDate: "",
       startTime: "",
@@ -1121,6 +1135,8 @@ export default function MentorLiveClasses({ initialStatus = "all", allowCreate =
       courseId: String(cls.courseId || ""),
       batchId: String(cls.batchId || ""),
       moduleId: toModuleId(cls.moduleId) ? String(cls.moduleId) : "",
+      classType: cls.classType === "Revision" ? "Revision" : "Regular",
+      topicId: cls.topicId ? String(cls.topicId) : "",
       mentorId: String(cls.mentorId || mentorId || ""),
       scheduledDate: cls.scheduledDate ? cls.scheduledDate.split("T")[0] : "",
       startTime: cls.startTime || "",
@@ -1149,6 +1165,8 @@ export default function MentorLiveClasses({ initialStatus = "all", allowCreate =
         courseId: Number(createForm.courseId),
         batchId: Number(createForm.batchId),
         moduleId: moduleChosen ? toModuleId(createForm.moduleId) : undefined,
+        classType: createForm.classType === "Revision" ? "Revision" : "Regular",
+        topicId: moduleChosen && createForm.topicId ? Number(createForm.topicId) : undefined,
         mentorId: Number(createForm.mentorId),
         meetingPlatform: createForm.meetingPlatform.trim(),
         meetingLink: createForm.meetingLink.trim(),
@@ -1188,6 +1206,8 @@ export default function MentorLiveClasses({ initialStatus = "all", allowCreate =
         courseId: "",
         batchId: "",
         moduleId: "",
+        classType: "Regular",
+        topicId: "",
         mentorId: mentorId ? String(mentorId) : "",
         scheduledDate: "",
         startTime: "",
@@ -1362,10 +1382,10 @@ export default function MentorLiveClasses({ initialStatus = "all", allowCreate =
       {/* ─── Stats Cards ───────────────────────────────── */}
       <div className="mv17-lkpis">
         {[
-          { label: "Total Classes", value: statusCounts.all ?? classes.length, icon: CalendarDays, tone: "blue", filter: "all" },
-          { label: "Live Now", value: stats.live, icon: Radio, tone: "green", filter: "live" },
-          { label: "Upcoming", value: stats.upcoming, icon: Clock, tone: "orange", filter: "upcoming" },
-          { label: "Completed", value: stats.completed, icon: CheckCircle, tone: "purple", filter: "completed" },
+          { label: "Total Classes", value: statusCounts.all ?? classes.length, icon: CalendarDays, tone: liveClassStatusTone("all"), filter: "all" },
+          { label: "Live Now", value: stats.live, icon: Radio, tone: liveClassStatusTone("live"), filter: "live" },
+          { label: "Upcoming", value: stats.upcoming, icon: Clock, tone: liveClassStatusTone("upcoming"), filter: "upcoming" },
+          { label: "Completed", value: stats.completed, icon: CheckCircle, tone: liveClassStatusTone("completed"), filter: "completed" },
           { label: "Total Students", value: stats.totalStudents, icon: Users, tone: "pink", filter: null },
         ].map((card) => (
           <button
@@ -1485,13 +1505,13 @@ export default function MentorLiveClasses({ initialStatus = "all", allowCreate =
 
         <div className="mv17-chips" role="group" aria-label="Class status">
           {[
-            { key: "all", label: "All", tone: "navy" },
-            { key: "live", label: "Live", tone: "green" },
-            { key: "today", label: "Today", tone: "orange" },
-            { key: "scheduled", label: "Scheduled", tone: "blue" },
-            { key: "upcoming", label: "Upcoming", tone: "purple" },
-            { key: "completed", label: "Completed", tone: "mint" },
-            { key: "cancelled", label: "Cancelled", tone: "rose" },
+            { key: "all", label: "All" },
+            { key: "live", label: "Live" },
+            { key: "today", label: "Today" },
+            { key: "scheduled", label: "Scheduled" },
+            { key: "upcoming", label: "Upcoming" },
+            { key: "completed", label: "Completed" },
+            { key: "cancelled", label: "Cancelled" },
           ].map((tab) => (
             <button
               key={tab.key}
@@ -1501,7 +1521,7 @@ export default function MentorLiveClasses({ initialStatus = "all", allowCreate =
                 setStatusFilter(tab.key);
                 setCurrentPage(1);
               }}
-              className={`mv17-chip mv17-chip--${tab.tone}`}
+              className={`mv17-chip mv17-chip--${liveClassStatusTone(tab.key)}`}
             >
               {tab.label}
               <span>{statusCounts[tab.key]}</span>
@@ -1848,6 +1868,13 @@ export default function MentorLiveClasses({ initialStatus = "all", allowCreate =
                                 Attendance
                               </button>
                               <button
+                                type="button"
+                                onClick={() => setReportClassId(cls.liveClassId || cls.id)}
+                                className="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-blue-600 hover:bg-blue-100 dark:hover:bg-blue-500/15 transition-colors"
+                              >
+                                Report
+                              </button>
+                              <button
                                 onClick={() => endLiveClass(cls)}
                                 disabled={pendingAction?.id === (cls.liveClassId || cls.id)}
                                 className="p-1.5 rounded-lg hover:bg-red-100 dark:hover:bg-red-500/15 text-slate-400 hover:text-red-500 transition-colors disabled:cursor-not-allowed disabled:opacity-50"
@@ -1882,6 +1909,15 @@ export default function MentorLiveClasses({ initialStatus = "all", allowCreate =
                             <>
                               <button
                                 type="button"
+                                onClick={() => setReportClassId(cls.liveClassId || cls.id)}
+                                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-2.5 text-[11px] font-bold text-blue-700 shadow-sm transition hover:border-blue-300 hover:bg-blue-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400/40 dark:border-blue-500/30 dark:bg-blue-500/10 dark:text-blue-300 dark:hover:bg-blue-500/20"
+                                aria-label={`${cls.hasCompletionReport ? "View" : "Submit"} class report for ${cls.classTitle || "class"}`}
+                              >
+                                <ClipboardCheck className="h-3.5 w-3.5" />
+                                {cls.hasCompletionReport ? "Report" : "Submit report"}
+                              </button>
+                              <button
+                                type="button"
                                 onClick={() => openAttendance(cls)}
                                 className="mv17-att-btn inline-flex h-8 items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 text-[11px] font-bold text-indigo-700 shadow-sm transition hover:border-indigo-300 hover:bg-indigo-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400/40 dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-indigo-300 dark:hover:bg-indigo-500/20"
                               >
@@ -1912,6 +1948,7 @@ export default function MentorLiveClasses({ initialStatus = "all", allowCreate =
                                   <div role="menu" className={`mv17-rowmenu ${idx >= paginated.length - 2 && paginated.length > 3 ? "is-up" : ""}`}>
                                     <button type="button" role="menuitem" onClick={() => { setRowMenu(null); openViewDetails(cls); }}><Eye aria-hidden="true" /> View details</button>
                                     <button type="button" role="menuitem" onClick={() => { setRowMenu(null); openAttendance(cls); }}><UserCheck aria-hidden="true" /> Attendance</button>
+                                    <button type="button" role="menuitem" onClick={() => { setRowMenu(null); setReportClassId(cls.liveClassId || cls.id); }}><ClipboardCheck aria-hidden="true" /> Class report</button>
                                     <button type="button" role="menuitem" onClick={() => { setRowMenu(null); copyMeetingLink(cls); }}><Copy aria-hidden="true" /> Copy meeting link</button>
                                   </div>
                                 )}
@@ -2066,6 +2103,14 @@ export default function MentorLiveClasses({ initialStatus = "all", allowCreate =
                         <ListChecks className="w-3.5 h-3.5" /> Attendance
                       </button>
                       <button
+                        type="button"
+                        onClick={() => setReportClassId(cls.liveClassId || cls.id)}
+                        aria-label={`Submit class report for ${cls.classTitle || "class"}`}
+                        className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-blue-100 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300 text-xs font-semibold hover:bg-blue-200 dark:hover:bg-blue-500/25 transition-all"
+                      >
+                        <ClipboardCheck className="w-3.5 h-3.5" /> Report
+                      </button>
+                      <button
                         onClick={() => endLiveClass(cls)}
                         disabled={pendingAction?.id === (cls.liveClassId || cls.id)}
                         title={pendingAction?.id === (cls.liveClassId || cls.id) && pendingAction.type === "end" ? "Ending…" : "End Class"}
@@ -2077,6 +2122,13 @@ export default function MentorLiveClasses({ initialStatus = "all", allowCreate =
                   )}
                   {cls.computedStatus === "Completed" && (
                     <>
+                      <button
+                        type="button"
+                        onClick={() => setReportClassId(cls.liveClassId || cls.id)}
+                        className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-blue-100 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300 text-xs font-semibold hover:bg-blue-200 dark:hover:bg-blue-500/25 transition-all"
+                      >
+                        <ClipboardCheck className="w-3.5 h-3.5" /> {cls.hasCompletionReport ? "Report" : "Submit report"}
+                      </button>
                       <button
                         onClick={() => openAttendance(cls)}
                         className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-indigo-100 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-400 text-xs font-semibold hover:bg-indigo-200 dark:hover:bg-indigo-500/25 transition-all"
@@ -2541,6 +2593,9 @@ export default function MentorLiveClasses({ initialStatus = "all", allowCreate =
                           setCreateForm((f) => ({
                             ...f,
                             batchId: e.target.value,
+                            // Modules are offered per batch.
+                            moduleId: "",
+                            topicId: "",
                           }))
                         }
                         placeholder="Optional"
@@ -2549,8 +2604,25 @@ export default function MentorLiveClasses({ initialStatus = "all", allowCreate =
                       {formErrors.batchId && <p className="mt-1 text-[10px] text-red-500">{formErrors.batchId}</p>}
                     </div>
 
-                    {/* Module (syllabus moduleId of the course) */}
-                    <div className="md:col-span-2">
+                    {/* Class type: Regular delivers the syllabus, Revision revisits a started/delivered module */}
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                        Class Type <span className="text-red-500">*</span>
+                      </label>
+                      <select
+                        value={createForm.classType || "Regular"}
+                        onChange={(e) => setCreateForm((f) => ({ ...f, classType: e.target.value, moduleId: "", topicId: "" }))}
+                        className="w-full px-3.5 py-2.5 rounded-xl border text-sm text-slate-900 dark:text-white bg-white dark:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-purple-500/30 transition-all disabled:cursor-not-allowed disabled:bg-slate-100 dark:disabled:bg-slate-700/60 border-slate-200 dark:border-slate-700"
+                      >
+                        {CLASS_TYPES.map((type) => <option key={type.value} value={type.value}>{type.label}</option>)}
+                      </select>
+                      <p className="mt-1 text-[10px] text-slate-500">
+                        {createForm.classType === "Revision" ? "Does not change curriculum progress." : "Delivered modules are not offered."}
+                      </p>
+                    </div>
+
+                    {/* Module (from the batch's approved syllabus) */}
+                    <div>
                       <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
                         Module <span className="text-red-500">*</span>
                       </label>
@@ -2560,6 +2632,7 @@ export default function MentorLiveClasses({ initialStatus = "all", allowCreate =
                           setCreateForm((f) => ({
                             ...f,
                             moduleId: e.target.value,
+                            topicId: "",
                           }))
                         }
                         disabled={courseModules.status !== "ready" || !courseModules.options.length}
@@ -2567,14 +2640,32 @@ export default function MentorLiveClasses({ initialStatus = "all", allowCreate =
                         className={`w-full px-3.5 py-2.5 rounded-xl border text-sm text-slate-900 dark:text-white bg-white dark:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-purple-500/30 transition-all disabled:cursor-not-allowed disabled:bg-slate-100 dark:disabled:bg-slate-700/60 ${formErrors.moduleId ? "border-red-300 dark:border-red-500" : "border-slate-200 dark:border-slate-700"}`}
                       >
                         <option value="">
-                          {courseModules.status === "idle" ? "Enter a course first"
+                          {courseModules.status === "idle" ? "Enter a batch first"
                             : courseModules.status === "loading" ? "Loading modules…"
                               : courseModules.status === "error" ? "Couldn't load modules"
-                                : courseModules.options.length ? "Select module" : "No modules in this course"}
+                                : courseModules.options.length ? "Select module" : "No modules available"}
                         </option>
                         {courseModules.options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
                       </select>
-                      {formErrors.moduleId && <p className="mt-1 text-[10px] text-red-500">{formErrors.moduleId}</p>}
+                      {formErrors.moduleId ? <p className="mt-1 text-[10px] text-red-500">{formErrors.moduleId}</p>
+                        : courseModules.status === "ready" && !courseModules.options.length && courseModules.emptyReason ? <p className="mt-1 text-[10px] text-slate-500">{courseModules.emptyReason}</p>
+                          : chosenModule?.description ? <p className="mt-1 text-[10px] text-slate-500">{chosenModule.description}</p> : null}
+                    </div>
+
+                    {/* Topic (optional) */}
+                    <div className="md:col-span-2">
+                      <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                        Topic
+                      </label>
+                      <select
+                        value={createForm.topicId || ""}
+                        onChange={(e) => setCreateForm((f) => ({ ...f, topicId: e.target.value }))}
+                        disabled={!chosenModule || !(chosenModule.topics ?? []).length}
+                        className="w-full px-3.5 py-2.5 rounded-xl border text-sm text-slate-900 dark:text-white bg-white dark:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-purple-500/30 transition-all disabled:cursor-not-allowed disabled:bg-slate-100 dark:disabled:bg-slate-700/60 border-slate-200 dark:border-slate-700"
+                      >
+                        <option value="">{chosenModule ? ((chosenModule.topics ?? []).length ? "Any topic of this module" : "This module has no topics") : "Select a module first"}</option>
+                        {(chosenModule?.topics ?? []).map((topic) => <option key={topic.value} value={topic.value}>{topic.label}{topic.isCovered ? " (covered)" : ""}{topic.isMandatory ? "" : " (optional)"}</option>)}
+                      </select>
                     </div>
 
                     {/* Scheduled Date */}
@@ -2894,6 +2985,12 @@ export default function MentorLiveClasses({ initialStatus = "all", allowCreate =
       {jitsiSession && (
         <JitsiMeetingModal liveClass={jitsiSession} onClose={() => setJitsiSession(null)} />
       )}
+      <ClassReportDialog
+        open={reportClassId != null}
+        liveClassId={reportClassId}
+        onClose={() => setReportClassId(null)}
+        onSubmitted={() => { toast.success("Class report submitted"); fetchClasses(); }}
+      />
     </div>
   );
 }

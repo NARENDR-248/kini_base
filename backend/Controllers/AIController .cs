@@ -1,4 +1,7 @@
-﻿using Microsoft.AspNetCore.Mvc;
+using TalentSphereAPI.Services;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
 using TalentSphereAPI.DTOs.AI;
 using TalentSphereAPI.Models;
 using TalentSphereAPI.Services.Interfaces;
@@ -25,6 +28,8 @@ namespace TalentSphereAPI.Controllers
         // POST: api/ai/chat
         // =====================================================
 
+        [AllowAnonymous] // Kini Assistant also serves website visitors
+        [EnableRateLimiting(RateLimitPolicies.PublicAiChat)]
         [HttpPost("chat")]
         public async Task<IActionResult> Chat([FromBody] AIRequest request)
         {

@@ -46,6 +46,16 @@ namespace TalentSphereAPI.Models
 
         public DateTime? UpdatedAt { get; set; }
 
+        // ---- Phase 7J: exam security (defaults keep the previous behaviour) ----
+        /// <summary>NULL = previous rule: a new attempt only after a failed one, no limit.</summary>
+        public int? MaxAttempts { get; set; }
+        public bool ShuffleQuestions { get; set; }
+        public bool ShuffleOptions { get; set; }
+        /// <summary>Suspicious browser events (tab switch, fullscreen exit and so on) before the attempt needs review.</summary>
+        public int SuspiciousThreshold { get; set; } = 5;
+        /// <summary>NULL = never. Otherwise the attempt is submitted after this many suspicious events.</summary>
+        public int? AutoSubmitAfterViolations { get; set; }
+
         // Navigation Properties
 
         public Course Course { get; set; } = null!;

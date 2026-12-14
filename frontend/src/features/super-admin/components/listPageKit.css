@@ -1,0 +1,7 @@
+/* Super Admin list screens (ListPageKit: Leads, Organizations, Approvals). Scoped so the global dashboard tab style (teal text + underline) doesn't
+   repaint the selected tab, which is a filled navy tab on these screens. */
+html body [data-dashboard-role] main .sal-page [role="tab"][aria-selected="true"] {
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff;
+  box-shadow: none;
+}

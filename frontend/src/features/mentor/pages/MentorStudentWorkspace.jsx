@@ -18,7 +18,7 @@ import {
   generateStudentAttendance, generateStudentCertificates, MENTOR_NOTES_SEED,
 } from '@shared/data/mentorStudentWorkspaceMockData'
 import assessmentService from '@/services/assessmentService'
-import { courseMaterialService } from '@shared/services/courseMaterialService'
+import { courseMaterialService, coursePdfErrorMessage } from '@shared/services/courseMaterialService'
 import { triggerFileDownload } from '@shared/utils/download'
 import { normalizeProgressPercentage } from '../hooks/useMentorStudents'
 import { useProfilePhoto } from '@shared/hooks/useProfilePhoto'
@@ -142,6 +142,7 @@ export default function MentorStudentWorkspace() {
   useEffect(() => {
     let isCurrent = true
     const courseName = String(batch?.courseName ?? '').trim().toLowerCase()
+    const courseId = batch?.courseId ?? student?.courseId
 
     const loadResources = async () => {
       setResourcesLoading(true)
@@ -149,7 +150,10 @@ export default function MentorStudentWorkspace() {
       try {
         const items = await courseMaterialService.list()
         if (isCurrent) {
-          setResources(items.filter((item) => String(item.courseName ?? '').trim().toLowerCase() === courseName))
+          // Match on the course id; a name match is only the fallback for a batch without one.
+          setResources(items.filter((item) => (courseId != null
+            ? String(item.courseId) === String(courseId)
+            : Boolean(courseName) && String(item.courseName ?? '').trim().toLowerCase() === courseName)))
         }
       } catch {
         if (isCurrent) {
@@ -163,7 +167,7 @@ export default function MentorStudentWorkspace() {
 
     loadResources()
     return () => { isCurrent = false }
-  }, [batch?.courseName])
+  }, [batch?.courseName, batch?.courseId, student?.courseId])
 
   const learningProgress = useMemo(() => generateLearningProgress(student, batch), [student, batch])
   const attendance = useMemo(() => generateStudentAttendance(student), [student])
@@ -230,12 +234,11 @@ export default function MentorStudentWorkspace() {
     if (!resource || downloadingResource != null) return
     setDownloadingResource(resource.materialId ?? resource.id)
     try {
-      const blob = await courseMaterialService.file(resource)
-      const filename = resource.pdfFileName ?? resource.fileName ?? resource.title ?? 'course-material'
-      triggerFileDownload(blob, /\.[a-z0-9]{2,5}$/i.test(filename) ? filename : `${filename}.pdf`)
-      toast.success('Resource downloaded successfully.')
+      const { blob, fileName } = await courseMaterialService.download(resource)
+      triggerFileDownload(blob, fileName)
+      toast.success(`${fileName} downloaded.`)
     } catch (error) {
-      toast.error(error?.response?.status === 404 ? 'This resource is no longer available.' : 'Unable to download this resource.')
+      toast.error(coursePdfErrorMessage(error, 'Unable to download this resource.'))
     } finally {
       setDownloadingResource(null)
     }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import {
   Check,
   Download,
@@ -12,6 +12,10 @@ import {
 import toast from "react-hot-toast";
 import { useAuth } from "@shared/hooks/useAuth";
 import { employeeProfileService } from "@shared/services/employeeProfileService";
+import { changePassword } from "@shared/services/authApi";
+import { indianMobileError, normalizeIndianMobile } from "@shared/utils/indianMobile";
+import { PASSWORD_RULES, passwordPolicyError } from "@shared/utils/passwordPolicy";
+import { getApiErrorMessage as apiErrorMessage } from "@shared/services/apiServices";
 import { canLoadImage, notifyProfilePhotoChanged, profilePhotoService, resolvePhotoUrl } from "@shared/services/profilePhotoService";
 import { AvatarPhoto } from "@/components/common/ProfileImage";
 import MentorPageHeader from "@features/mentor/components/MentorPageHeader";
@@ -25,6 +29,9 @@ const toggleRows = [
   ["digest", "Weekly progress digest"],
   ["reportReminder", "Daily report reminder at 5 PM"],
 ];
+
+// The profile API returns the mobile as phoneNumber; the session user carries it as phone.
+const employeeMobile = (employee) => employee?.phoneNumber || employee?.phone || "";
 
 export default function ProfilePage() {
   const { user, updateUser } = useAuth();
@@ -56,6 +63,7 @@ export default function ProfilePage() {
     confirm: "",
     twoFactor: true,
   });
+  const [savingPassword, setSavingPassword] = useState(false);
   const [notifications, setNotifications] = useState({
     assignment: true,
     classReminder: true,
@@ -252,7 +260,7 @@ export default function ProfilePage() {
     setProfileForm({
       firstName: employee?.firstName ?? "",
       lastName: employee?.lastName ?? "",
-      phone: employee?.phone ?? "",
+      phone: employeeMobile(employee),
     });
     setEditingProfile(true);
     setTab("Personal Info");
@@ -262,15 +270,18 @@ export default function ProfilePage() {
     const id = employee?.employeeId ?? employee?.id;
     if (!id) return toast.error("Employee ID is unavailable.");
     if (!profileForm.firstName.trim()) return toast.error("First name is required.");
+    const mobileError = indianMobileError(profileForm.phone);
+    if (mobileError) return toast.error(mobileError);
+    const form = { ...profileForm, phone: normalizeIndianMobile(profileForm.phone) };
     setSavingProfile(true);
     try {
-      const updated = await employeeProfileService.updatePersonal({ ...employee, ...profileForm });
-      setEmployee((current) => ({ ...current, ...(updated?.data ?? updated ?? {}), ...profileForm }));
+      const updated = await employeeProfileService.updatePersonal({ ...employee, ...form });
+      setEmployee((current) => ({ ...current, ...(updated?.data ?? updated ?? {}), ...form, phoneNumber: form.phone }));
       setEditingProfile(false);
       toast.success("Profile updated successfully.");
     } catch (error) {
       console.error("Profile update failed", error);
-      toast.error(error?.response?.data?.message ?? "Unable to update profile.");
+      toast.error(apiErrorMessage(error, "Unable to update profile."));
     } finally {
       setSavingProfile(false);
     }
@@ -354,20 +365,30 @@ export default function ProfilePage() {
     }
   };
 
-  const updatePassword = () => {
-    if (!password.current || !password.next)
-      return toast.error("Enter your current and new password.");
-    if (password.next.length < 8)
-      return toast.error("New password must contain at least 8 characters.");
-    if (password.next !== password.confirm)
-      return toast.error("New password and confirmation do not match.");
-    setPassword({
-      current: "",
-      next: "",
-      confirm: "",
-      twoFactor: password.twoFactor,
-    });
-    toast.success("Password updated securely.");
+  // The server verifies the current password against the stored hash, applies the
+  // password policy, saves the new hash and only then reports success.
+  const updatePassword = async () => {
+    if (savingPassword) return;
+    const policyError = passwordPolicyError(password);
+    if (policyError) return toast.error(policyError);
+    const userId = user?.userId ?? user?.id;
+    if (!userId) return toast.error("Your session is missing a user ID. Please sign in again.");
+    setSavingPassword(true);
+    try {
+      await changePassword({
+        userId,
+        email: user?.email,
+        oldPassword: password.current,
+        newPassword: password.next,
+        confirmPassword: password.confirm,
+      });
+      setPassword((current) => ({ ...current, current: "", next: "", confirm: "" }));
+      toast.success("Password updated. Use your new password the next time you sign in.");
+    } catch (error) {
+      toast.error(apiErrorMessage(error, "Unable to update password."));
+    } finally {
+      setSavingPassword(false);
+    }
   };
 
   return (
@@ -414,6 +435,7 @@ export default function ProfilePage() {
                 password={password}
                 setPassword={setPassword}
                 onSave={updatePassword}
+                saving={savingPassword}
               />
             )}
             {tab === "Notifications" && (
@@ -459,7 +481,7 @@ function ProfileCard({ employee, profilePhoto, previewPhoto, photoBusy, onUpload
         {profilePhoto && <button type="button" disabled={photoBusy} onClick={onDeletePhoto} className="mt-2 w-full text-xs font-semibold text-red-600">Remove photo</button>}
         <dl className="mt-5 space-y-3 border-y border-slate-100 py-4 text-sm dark:border-slate-800">
           <Info label="Official email" value={employee?.email || "—"} />
-          <Info label="Mobile" value={employee?.phone || "—"} />
+          <Info label="Mobile" value={employeeMobile(employee) || "—"} />
           <Info label="Status" value={employee?.status || "—"} />
         </dl>
         <button
@@ -485,8 +507,50 @@ function Info({ label, value }) {
 }
 
 function EditPersonal({ values, setValues, saving, onSave, onCancel }) {
-  const fields = [["First name", "firstName"], ["Last name", "lastName"], ["Mobile number", "phone"]];
-  return <div className="max-w-2xl"><SectionHead icon={UserRound} title="Edit personal information" description="Update your contact information. Role, email and employee ID remain organization-controlled." /><div className="mt-6 grid gap-4 sm:grid-cols-2">{fields.map(([fieldLabel, key]) => <label key={key} className="text-sm font-semibold text-slate-700 dark:text-slate-200">{fieldLabel}<input className="field mt-2" value={values[key]} onChange={(event) => setValues((current) => ({ ...current, [key]: event.target.value }))} /></label>)}</div><div className="mt-6 flex gap-3"><button type="button" onClick={onCancel} disabled={saving} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200">Cancel</button><button type="button" onClick={onSave} disabled={saving} className="rounded-xl bg-[#0F55F7] px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60">{saving ? "Saving..." : "Save changes"}</button></div></div>;
+  const [touched, setTouched] = useState(false);
+  const mobileError = touched ? indianMobileError(values.phone) : "";
+  const setField = (key, value) => setValues((current) => ({ ...current, [key]: value }));
+  const save = () => {
+    setTouched(true);
+    onSave();
+  };
+  return (
+    <div className="max-w-2xl">
+      <SectionHead icon={UserRound} title="Edit personal information" description="Update your contact information. Role, email and employee ID remain organization-controlled." />
+      <div className="mt-6 grid gap-4 sm:grid-cols-2">
+        {[["First name", "firstName"], ["Last name", "lastName"]].map(([fieldLabel, key]) => (
+          <label key={key} className="text-sm font-semibold text-slate-700 dark:text-slate-200">
+            {fieldLabel}
+            <input className="field mt-2" value={values[key]} onChange={(event) => setField(key, event.target.value)} />
+          </label>
+        ))}
+        <div>
+          <label htmlFor="mentor-profile-mobile" className="text-sm font-semibold text-slate-700 dark:text-slate-200">Mobile number</label>
+          <input
+            id="mentor-profile-mobile"
+            className="field mt-2"
+            type="tel"
+            inputMode="numeric"
+            autoComplete="tel-national"
+            placeholder="10-digit mobile number"
+            maxLength={14}
+            value={values.phone}
+            aria-invalid={Boolean(mobileError)}
+            aria-describedby="mentor-profile-mobile-hint"
+            onChange={(event) => setField("phone", event.target.value)}
+            onBlur={() => setTouched(true)}
+          />
+          <p id="mentor-profile-mobile-hint" role={mobileError ? "alert" : undefined} className={`mt-1.5 text-xs ${mobileError ? "text-red-600 dark:text-red-400" : "text-slate-500 dark:text-slate-400"}`}>
+            {mobileError || "Indian mobile number: 10 digits starting with 6, 7, 8 or 9."}
+          </p>
+        </div>
+      </div>
+      <div className="mt-6 flex gap-3">
+        <button type="button" onClick={onCancel} disabled={saving} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200">Cancel</button>
+        <button type="button" onClick={save} disabled={saving} className="rounded-xl bg-[#0F55F7] px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60">{saving ? "Saving..." : "Save changes"}</button>
+      </div>
+    </div>
+  );
 }
 
 function Personal({ employee }) {
@@ -501,7 +565,7 @@ function Personal({ employee }) {
       <div className="mt-6 grid gap-4 sm:grid-cols-2">
         <Readonly label="Full name" value={fullName} />
         <Readonly label="Official email" value={employee?.email || "—"} />
-        <Readonly label="Mobile number" value={employee?.phone || "—"} />
+        <Readonly label="Mobile number" value={employeeMobile(employee) || "—"} />
         <Readonly label="Role" value={employee?.role || "—"} />
         <Readonly label="Employee ID" value={employee?.employeeId ?? employee?.id ?? "—"} />
         <Readonly label="Status" value={employee?.status || "—"} />
@@ -510,7 +574,7 @@ function Personal({ employee }) {
   );
 }
 
-function Security({ password, setPassword, onSave }) {
+function Security({ password, setPassword, onSave, saving }) {
   const [visible, setVisible] = useState({});
   return (
     <div className="max-w-xl">
@@ -545,6 +609,18 @@ function Security({ password, setPassword, onSave }) {
             </div>
           </div>
         ))}
+        <ul aria-label="New password requirements" className="grid gap-1 text-xs sm:grid-cols-2">
+          {PASSWORD_RULES.map(([label, test]) => {
+            const met = test(password.next);
+            return (
+              <li key={label} className={`flex items-center gap-1.5 ${met ? "text-emerald-600 dark:text-emerald-400" : "text-slate-500 dark:text-slate-400"}`}>
+                <Check size={13} aria-hidden="true" className={met ? "opacity-100" : "opacity-30"} />
+                {label}
+                <span className="sr-only">{met ? " (met)" : " (not met)"}</span>
+              </li>
+            );
+          })}
+        </ul>
         <Toggle
           label="Two-factor authentication"
           description="Require a verification code when signing in."
@@ -552,7 +628,7 @@ function Security({ password, setPassword, onSave }) {
           onChange={(value) => setPassword({ ...password, twoFactor: value })}
         />
       </div>
-      <Save onClick={onSave} label="Update password" />
+      <Save onClick={onSave} label={saving ? "Updating password..." : "Update password"} disabled={saving} />
     </div>
   );
 }
@@ -678,37 +754,48 @@ function Readonly({ label, value }) {
   );
 }
 
+// A switch row: the label takes the free width and wraps; the switch never shrinks,
+// never wraps under the label and stays vertically centred on it. The knob sits in a
+// flex track, so inherited button padding or line-height cannot push it off-centre.
 function Toggle({ label, description, value, onChange }) {
+  const id = useId();
   return (
     <div className="flex items-center justify-between gap-4 py-3">
-      <div>
-        <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">
+      <div className="min-w-0 flex-1">
+        <label htmlFor={id} id={`${id}-label`} className="block cursor-pointer text-sm font-semibold leading-5 text-slate-700 dark:text-slate-200">
           {label}
-        </p>
+        </label>
         {description && (
-          <p className="mt-1 text-xs text-slate-500">{description}</p>
+          <p id={`${id}-description`} className="mt-1 text-xs text-slate-500">{description}</p>
         )}
       </div>
       <button
+        id={id}
         type="button"
-        aria-pressed={value}
+        role="switch"
+        aria-checked={Boolean(value)}
+        aria-labelledby={`${id}-label`}
+        aria-describedby={description ? `${id}-description` : undefined}
         onClick={() => onChange(!value)}
-        className={`relative h-6 w-11 shrink-0 rounded-full transition ${value ? "bg-[#0F55F7]" : "bg-slate-300 dark:bg-slate-700"}`}
+        className={`inline-flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 ${value ? "bg-[#0F55F7]" : "bg-slate-300 dark:bg-slate-700"}`}
       >
         <span
-          className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition ${value ? "left-5.5" : "left-0.5"}`}
-          style={{ left: value ? "22px" : "2px" }}
+          aria-hidden="true"
+          className={`block h-5 w-5 rounded-full bg-white shadow transition-transform ${value ? "translate-x-5" : "translate-x-0"}`}
         />
       </button>
     </div>
   );
 }
 
-function Save({ onClick, label }) {
+function Save({ onClick, label, disabled = false }) {
   return (
     <button
+      type="button"
       onClick={onClick}
-      className="mt-6 inline-flex items-center gap-2 rounded-xl bg-[#0F55F7] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#0C3DC0]"
+      disabled={disabled}
+      aria-busy={disabled || undefined}
+      className="mt-6 inline-flex items-center gap-2 rounded-xl bg-[#0F55F7] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#0C3DC0] disabled:cursor-not-allowed disabled:opacity-60"
     >
       <Check size={16} />
       {label}

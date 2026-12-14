@@ -92,6 +92,8 @@ export const moduleKey = (value) => {
     announcement: 'announcements', announcements: 'announcements',
     setting: 'settings', settings: 'settings',
     calendar: 'calendar',
+    shift: 'shifts', shifts: 'shifts',
+    websiteenquiries: 'website-enquiries', websiteenquiry: 'website-enquiries',
   };
   return aliases[key] || key;
 };

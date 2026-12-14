@@ -35,10 +35,16 @@ const toIso = (value, date) => {
   const combined = new Date(`${date}T${value}`);
   return Number.isNaN(combined.getTime()) ? value : combined.toISOString();
 };
+const DATE_KEYS = ["date", "attendanceDate", "AttendanceDate", "dateKey", "workDate", "createdAt", "CreatedAt"];
+/** Rows that are real day records. Report summaries (totals per employee) carry no date and are not attendance days. */
+const hasDate = (row) => pick(row, ...DATE_KEYS) !== undefined;
 const normalize = (row = {}) => {
-  const rawDate = pick(row, "date", "attendanceDate", "AttendanceDate", "dateKey", "workDate", "createdAt", "CreatedAt");
+  const rawDate = pick(row, ...DATE_KEYS);
+  // A calendar date ("2026-12-13", or a timestamp starting with one) is the institute's day as the server sent it.
+  // Parsing it with new Date() treats it as UTC midnight, which moves it to the previous day west of UTC.
+  const calendarDate = typeof rawDate === "string" && /^\d{4}-\d{2}-\d{2}/.test(rawDate) ? rawDate.slice(0, 10) : null;
   const parsedDate = rawDate ? new Date(rawDate) : new Date();
-  const date = Number.isNaN(parsedDate.getTime()) ? String(rawDate).slice(0, 10) : dateKey(parsedDate);
+  const date = calendarDate ?? (Number.isNaN(parsedDate.getTime()) ? String(rawDate).slice(0, 10) : dateKey(parsedDate));
   const checkIn = toIso(pick(row, "checkIn", "checkInTime", "CheckIn", "CheckInTime", "checkInAt", "CheckInAt", "clockIn", "ClockIn"), date);
   const checkOut = toIso(pick(row, "checkOut", "checkOutTime", "CheckOut", "CheckOutTime", "checkOutAt", "CheckOutAt", "clockOut", "ClockOut"), date);
   return { ...row, id: pick(row, "id", "attendanceId", "employeeAttendanceId", "AttendanceId") ?? date, employeeId: pick(row, "employeeId", "EmployeeId", "employeeRecordId", "EmployeeRecordId", "staffId", "StaffId") ?? row?.employee?.employeeId ?? row?.Employee?.employeeId, employeeEmail: String(pick(row, "email", "Email", "employeeEmail", "EmployeeEmail") ?? row?.employee?.email ?? row?.Employee?.email ?? "").trim().toLowerCase(), date, checkIn, checkOut, status: pick(row, "status", "attendanceStatus", "Status", "attendanceState", "AttendanceState") ?? (checkOut ? "Present" : checkIn ? "Working" : "Absent") };
@@ -130,6 +136,8 @@ export const describeAttendanceError = (error, identity, fallback = "Request fai
   }
 
   if (status === 403) {
+    // HRMS Phase 1 (D8): device approval and office-network refusals explain themselves.
+    if (["DEVICE_NOT_APPROVED", "DEVICE_LIMIT", "NETWORK_NOT_ALLOWED"].includes(error.response.data?.code)) return error.response.data.message;
     const serverText = readableApiMessage(error.response.data);
     if (serverText && PERMISSION_DENIAL_PATTERN.test(serverText)) {
       return `${serverText} Ask the organization admin to enable Attendance in Access & Permissions for this mentor${employeeSuffix}, then retry.`;
@@ -242,7 +250,7 @@ export const mentorWorkAttendance = {
           }
         })
         .then(async ({ listPayload, reportPayload }) => {
-          let rows = [...attendanceRows(listPayload), ...attendanceRows(reportPayload)].map(normalize);
+          let rows = [...attendanceRows(listPayload), ...attendanceRows(reportPayload)].filter(hasDate).map(normalize);
           if (employee.id !== undefined && employee.id !== null && employee.id !== "") {
             rows = rows.filter((row) => belongsToEmployee(row, employee));
           }

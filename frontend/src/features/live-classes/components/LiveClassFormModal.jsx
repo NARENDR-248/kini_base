@@ -1,7 +1,8 @@
-import { BadgeInfo, CalendarDays, GraduationCap, Loader2, MonitorPlay, Send, X } from 'lucide-react'
+﻿import { BadgeInfo, CalendarDays, GraduationCap, Loader2, MonitorPlay, Send, X } from 'lucide-react'
 import Modal from '@shared/components/Modal'
 import { Section, TinyButton } from './LiveClassPrimitives'
 import { SCHEDULE_DATE_MAX, SCHEDULE_DATE_MIN } from '../utils/dateUtils'
+import { CLASS_TYPES } from '@features/module-progress/services/moduleProgressApi'
 
 const inputClass = 'h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm outline-none transition focus:border-[#0f55f7] dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100'
 const labelClass = 'block space-y-1.5 text-sm font-medium text-slate-700 dark:text-slate-300'
@@ -29,21 +30,29 @@ export default function LiveClassFormModal({
   moduleOptions = [],
   moduleStatus = 'idle',
   moduleLoadError = '',
+  moduleEmptyReason = '',
   onCourseChange,
   onModuleChange,
+  onClassTypeChange = () => {},
+  onTopicChange = () => {},
   onBatchChange,
   onMentorChange,
   onSubmit,
 }) {
   const set = (patch) => onChange((current) => ({ ...current, ...patch }))
   const moduleReady = moduleStatus === 'ready'
+  // Modules come from the selected batch's approved syllabus (filtered by class type).
   const modulePlaceholder = !selectedCourseId
     ? 'Select a course first'
-    : moduleStatus === 'loading'
-      ? 'Loading syllabus modules...'
-      : moduleStatus === 'error'
-        ? 'Syllabus modules unavailable'
-        : moduleOptions.length ? 'Select module' : 'No syllabus modules available'
+    : !selectedBatchId
+      ? 'Select a batch first'
+      : moduleStatus === 'loading'
+        ? 'Loading syllabus modules...'
+        : moduleStatus === 'error'
+          ? 'Syllabus modules unavailable'
+          : moduleOptions.length ? 'Select module' : 'No modules available'
+  const selectedModule = moduleOptions.find((module) => module.value === String(values.moduleId ?? ''))
+  const topicOptions = selectedModule?.topics ?? []
 
   return (
     <Modal
@@ -96,21 +105,6 @@ export default function LiveClassFormModal({
               {getFieldError('CourseId', 'courseId') ? <p className={fieldErrorClass}>{getFieldError('CourseId', 'courseId')}</p> : null}
             </label>
             <label className={labelClass}>
-              <span>Module *</span>
-              <select
-                value={values.moduleId ?? ''}
-                onChange={(event) => onModuleChange(event.target.value)}
-                disabled={!selectedCourseId || !moduleReady || !moduleOptions.length}
-                className={`${inputClass} disabled:cursor-not-allowed disabled:bg-slate-100 dark:disabled:bg-slate-800/60`}
-              >
-                <option value="">{modulePlaceholder}</option>
-                {moduleOptions.map((module) => <option key={module.value} value={module.value}>{module.label}</option>)}
-              </select>
-              {selectedCourseId && moduleReady && !moduleOptions.length ? <p className={hintClass}>No syllabus modules are available for this course.</p> : null}
-              {moduleStatus === 'error' ? <p className={fieldErrorClass}>{moduleLoadError}</p> : null}
-              {getFieldError('ModuleId', 'moduleId') ? <p className={fieldErrorClass}>{getFieldError('ModuleId', 'moduleId')}</p> : null}
-            </label>
-            <label className={labelClass}>
               <span>Batch *</span>
               <select
                 value={values.batchId}
@@ -123,6 +117,41 @@ export default function LiveClassFormModal({
               </select>
               {!selectedCourseId && !dropdownLoading ? <p className={hintClass}>Select a course to load batches.</p> : null}
               {getFieldError('BatchId', 'batchId') ? <p className={fieldErrorClass}>{getFieldError('BatchId', 'batchId')}</p> : null}
+            </label>
+            <label className={labelClass}>
+              <span>Class type *</span>
+              <select value={values.classType || 'Regular'} onChange={(event) => onClassTypeChange(event.target.value)} className={inputClass}>
+                {CLASS_TYPES.map((type) => <option key={type.value} value={type.value}>{type.label}</option>)}
+              </select>
+              <p className={hintClass}>{values.classType === 'Revision' ? 'Revisits a started or delivered module; curriculum progress is not changed.' : 'Delivers the syllabus; modules already delivered for the batch are not offered.'}</p>
+            </label>
+            <label className={labelClass}>
+              <span>Module *</span>
+              <select
+                value={values.moduleId ?? ''}
+                onChange={(event) => onModuleChange(event.target.value)}
+                disabled={!selectedBatchId || !moduleReady || !moduleOptions.length}
+                className={`${inputClass} disabled:cursor-not-allowed disabled:bg-slate-100 dark:disabled:bg-slate-800/60`}
+              >
+                <option value="">{modulePlaceholder}</option>
+                {moduleOptions.map((module) => <option key={module.value} value={module.value}>{module.label}</option>)}
+              </select>
+              {selectedBatchId && moduleReady && !moduleOptions.length ? <p className={hintClass}>{moduleEmptyReason || 'No module can be scheduled for this batch.'}</p> : null}
+              {selectedModule?.description ? <p className={hintClass}>{selectedModule.description}</p> : null}
+              {moduleStatus === 'error' ? <p className={fieldErrorClass}>{moduleLoadError}</p> : null}
+              {getFieldError('ModuleId', 'moduleId') ? <p className={fieldErrorClass}>{getFieldError('ModuleId', 'moduleId')}</p> : null}
+            </label>
+            <label className={labelClass}>
+              <span>Topic</span>
+              <select
+                value={values.topicId ?? ''}
+                onChange={(event) => onTopicChange(event.target.value)}
+                disabled={!selectedModule || !topicOptions.length}
+                className={`${inputClass} disabled:cursor-not-allowed disabled:bg-slate-100 dark:disabled:bg-slate-800/60`}
+              >
+                <option value="">{selectedModule ? (topicOptions.length ? 'Any topic of this module' : 'This module has no topics') : 'Select a module first'}</option>
+                {topicOptions.map((topic) => <option key={topic.value} value={topic.value}>{topic.label}{topic.isCovered ? ' (covered)' : ''}{topic.isMandatory ? '' : ' (optional)'}</option>)}
+              </select>
             </label>
             <label className={labelClass}>
               <span>Mentor *</span>

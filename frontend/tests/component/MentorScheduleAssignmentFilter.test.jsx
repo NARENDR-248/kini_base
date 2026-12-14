@@ -13,6 +13,10 @@ vi.mock("../../src/features/live-classes/services/liveClassService", () => ({
 vi.mock("../../src/shared/services/courseService", () => ({
   courseService: { getSyllabus: vi.fn().mockResolvedValue({ modules: [{ moduleId: 501, moduleNumber: 1, moduleName: "Intro" }] }) },
 }));
+vi.mock("../../src/features/module-progress/services/moduleProgressApi", async (importOriginal) => ({
+  ...(await importOriginal()),
+  moduleProgressApi: { moduleOptions: vi.fn(async () => ({ modules: [{ moduleId: 501, sequenceNumber: 1, moduleName: "Intro", status: "Pending", topics: [] }], emptyReason: "" })) },
+}));
 vi.mock("../../src/shared/services/mentorService", () => ({
   getMentorDashboardBatches: vi.fn(),
   getMentorDashboardClasses: vi.fn().mockResolvedValue([]),
@@ -152,8 +156,8 @@ describe("mentor-scoped course and batch options", () => {
     expect(within(dialog).getByDisplayValue("Asha Rao")).toHaveAttribute("readonly");
     const set = (label, value) => fireEvent.change(field(dialog, label), { target: { value } });
     set(/^Course/, "10");
-    await waitFor(() => expect(within(dialog).getByRole("option", { name: /Module 1 — Intro/ })).toBeTruthy());
     set(/^Batch/, "21");
+    await waitFor(() => expect(within(dialog).getByRole("option", { name: /Module 1 — Intro/ })).toBeTruthy());
     set(/^Module/, "501");
     set(/Class Title/, "State machines");
     set(/^Date/, "2026-11-02");

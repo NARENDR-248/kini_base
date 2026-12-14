@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
 
 using TalentSphereAPI.Services;
 
@@ -7,6 +8,8 @@ namespace TalentSphereAPI.Controllers
 {
 
     [ApiController]
+
+    [Authorize]
 
     [Route("api/v1")]
 
@@ -26,43 +29,8 @@ namespace TalentSphereAPI.Controllers
 
         }
 
-        // =========================
-
-        // Super Admin
-
-        // =========================
-
-        [HttpGet("super-admin/dashboard")]
-
-        public async Task<IActionResult>
-
-            GetSuperAdminDashboard()
-
-        {
-
-            return Ok(
-
-                await _service
-
-                    .GetSuperAdminDashboardAsync());
-
-        }
-
-        [HttpGet("super-admin/stats")]
-
-        public async Task<IActionResult>
-
-            GetSuperAdminStats()
-
-        {
-
-            return Ok(
-
-                await _service
-
-                    .GetSuperAdminDashboardAsync());
-
-        }
+        // Super Admin dashboard moved to SuperAdminPlatformController
+        // (/api/v1/super-admin/dashboard and /stats), behind two-step sign-in.
 
         // =========================
 

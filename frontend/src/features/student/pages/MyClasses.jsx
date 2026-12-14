@@ -8,6 +8,7 @@ import {
   Eye,
   Filter,
   Layers3,
+  MapPin,
   PlayCircle,
   RefreshCw,
   Search,
@@ -106,6 +107,14 @@ const getAttendanceValue = (item) => {
   return Math.max(0, Math.min(100, value))
 }
 
+const isInPerson = (item) => String(item.deliveryMode ?? '').toLowerCase() === 'offline'
+const classPlace = (item) => {
+  const room = item.classroom || 'Classroom'
+  if (isInPerson(item)) return room
+  const platform = item.platform || 'Not Specified'
+  return item.deliveryMode === 'Hybrid' ? `${platform} or ${room}` : platform
+}
+
 const getClassAction = (item) => {
   const status = normalizeStatus(item.status)
   const meetingUrl = String(item.meetingUrl || item.meetingLink || '').trim()
@@ -136,6 +145,10 @@ const getClassAction = (item) => {
       icon: Clock3,
       disabled: true,
     }
+  }
+
+  if (joinState.state === 'in-person') {
+    return { label: 'In person', url: '', variant: 'secondary', icon: MapPin, disabled: true }
   }
 
   if (joinState.state === 'cancelled') {
@@ -314,8 +327,8 @@ function ClassRow({ item, index, onOpen, onJoin, joining }) {
 
       <td className="px-4 py-4 align-middle">
         <div className="inline-flex items-center gap-2 rounded-full bg-[#0f55f7]/8 px-2.5 py-1 text-[11px] font-semibold text-[#0f55f7]">
-          <Video className="h-3.5 w-3.5" />
-          <span className="truncate max-w-[120px]">{item.platform || 'Not Specified'}</span>
+          {isInPerson(item) ? <MapPin className="h-3.5 w-3.5" /> : <Video className="h-3.5 w-3.5" />}
+          <span className="truncate max-w-[120px]">{classPlace(item)}</span>
         </div>
       </td>
 
@@ -429,8 +442,8 @@ function MobileClassCard({ item, onOpen, onJoin, joining }) {
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <div className="inline-flex items-center gap-2 rounded-full bg-[#0f55f7]/8 px-2.5 py-1 text-[11px] font-semibold text-[#0f55f7]">
-          <Video className="h-3.5 w-3.5" />
-          {item.platform || 'Not Specified'}
+          {isInPerson(item) ? <MapPin className="h-3.5 w-3.5" /> : <Video className="h-3.5 w-3.5" />}
+          {classPlace(item)}
         </div>
         {resources.slice(0, 3).map((resource) => (
           <span key={resource} className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">

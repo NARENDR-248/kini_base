@@ -7,13 +7,11 @@ import {
   MessageSquare,
   MoreVertical,
   Paperclip,
-  Phone,
   Plus,
   Search,
   Send,
   SlidersHorizontal,
   SquarePen,
-  Video,
   Smile,
   UserRound,
   X,
@@ -21,6 +19,7 @@ import {
 import toast from "react-hot-toast";
 import { useConversations } from "@shared/hooks/useConversations";
 import { useConversationMessages } from "@shared/hooks/useConversationMessages";
+import { highlightedMessageClass, useConversationDeepLink, useMessageHighlight } from "@shared/hooks/useConversationDeepLink";
 import ChatAttachmentCard from "@shared/components/ChatAttachmentCard";
 import { chatErrorMessage } from "@shared/utils/chatErrors";
 import { useAssignedMentor } from "../hooks/useAssignedMentor";
@@ -209,7 +208,7 @@ export default function StudentMentorChat() {
   const [draft, setDraft] = useState("");
   const [showNewConversation, setShowNewConversation] = useState(false);
   const [startingConversation, setStartingConversation] = useState(false);
-  const [mobileView, setMobileView] = useState(() => (searchParams.get("mentorId") ? "chat" : "list"));
+  const [mobileView, setMobileView] = useState(() => (searchParams.get("mentorId") || searchParams.get("conversationId") ? "chat" : "list"));
   const endRef = useRef(null);
 
   useEffect(() => {
@@ -241,6 +240,23 @@ export default function StudentMentorChat() {
     return () => { cancelled = true; };
   }, [pendingMentorId, conversations, conversationsLoading, mentorById, mentorLoading, startConversation]);
 
+  // ?conversationId= (chat notifications, direct links, refresh) opens that
+  // exact conversation; ?messageId= is highlighted once its messages load.
+  const { highlightMessageId, clearHighlight } = useConversationDeepLink({
+    conversations,
+    loading: conversationsLoading,
+    reload: reloadConversations,
+    onOpen: (conversation) => {
+      setActiveConversationId(conversation.conversationId);
+      setPendingMentorId(null);
+      setTab("all");
+      setShowUnreadOnly(false);
+      setFilter("");
+      setMobileView("chat");
+    },
+    onUnavailable: () => setMobileView("list"),
+  });
+
   const active = conversationItems.find((item) => String(item.conversationId) === String(activeConversationId)) ?? null;
 
   const {
@@ -255,13 +271,26 @@ export default function StudentMentorChat() {
   } = useConversationMessages(active?.conversationId ?? null, markLocalRead, "student");
   const fileInputRef = useRef(null);
 
+  const latestMessageId = messages[messages.length - 1]?.id ?? null;
   useEffect(() => {
+    if (highlightMessageId != null) return;
     try {
       endRef.current?.scrollIntoView?.({ behavior: "smooth", block: "end" });
     } catch {
       // The conversation remains usable even if scrolling is unavailable.
     }
-  }, [messages]);
+    // Deliberately not keyed on highlightMessageId: clearing the highlight
+    // must leave the user at the linked message.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [latestMessageId, messages.length]);
+
+  useMessageHighlight({
+    messageId: highlightMessageId,
+    conversationId: active?.conversationId ?? null,
+    messages,
+    loading: messagesLoading,
+    onDone: clearHighlight,
+  });
 
   const visible = useMemo(() => {
     const query = filter.trim().toLowerCase();
@@ -284,6 +313,9 @@ export default function StudentMentorChat() {
     setSearchParams((current) => {
       const next = new URLSearchParams(current);
       next.set("mentorId", item.mentorId);
+      // Keep the conversation itself in the URL so a refresh reopens it.
+      next.set("conversationId", item.conversationId);
+      next.delete("messageId");
       return next;
     }, { replace: true });
   };
@@ -538,12 +570,6 @@ export default function StudentMentorChat() {
             </div>
             {active && (
               <div className="flex shrink-0 items-center gap-1">
-                <button type="button" title="Call" onClick={() => toast("Starting a call…")} className="grid h-9 w-9 place-items-center rounded-lg text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#133B5D]">
-                  <Phone className="h-5 w-5" />
-                </button>
-                <button type="button" title="Video call" onClick={() => toast("Starting a video call…")} className="grid h-9 w-9 place-items-center rounded-lg text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#133B5D]">
-                  <Video className="h-5 w-5" />
-                </button>
                 <button type="button" title="More options" onClick={() => toast("More options coming soon.")} className="grid h-9 w-9 place-items-center rounded-lg text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#133B5D]">
                   <MoreVertical className="h-4 w-4" />
                 </button>
@@ -577,7 +603,11 @@ export default function StudentMentorChat() {
                 {messages.map((message, index) => {
                   const showDate = index === 0 || messages[index - 1].date !== message.date;
                   return (
-                    <div key={message.id ?? index}>
+                    <div
+                      key={message.id ?? index}
+                      data-message-id={message.id}
+                      className={highlightMessageId != null && String(message.id) === String(highlightMessageId) ? highlightedMessageClass : undefined}
+                    >
                       {showDate && message.date && (
                         <div className="my-4 flex justify-center"><span className="rounded-full border border-[#E2E8F0] bg-white px-4 py-1.5 text-xs font-semibold text-[#475569] shadow-sm">{message.date}</span></div>
                       )}

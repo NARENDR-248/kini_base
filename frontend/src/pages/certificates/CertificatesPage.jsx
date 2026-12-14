@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Award,
   Ban,
@@ -7,13 +7,16 @@ import {
   Download,
   Eye,
   FileCheck2,
-  MoreHorizontal,
+  PenLine,
   Search,
   ShieldAlert,
 } from "lucide-react";
-import useCertificates from "@/hooks/useCertificates";
+import useCertificates, { isReadyToIssue } from "@/hooks/useCertificates";
+import { loadCertificateSignatory } from "@shared/services/certificateSignatoryService";
+import CertificateActionsMenu from "./CertificateActionsMenu";
 import CertificatePreview from "./CertificatePreview";
 import EligibilityReview from "./EligibilityReview";
+import SignatorySettings from "./SignatorySettings";
 
 const statusStyle = {
   "Pending Review": "bg-amber-50 text-amber-700 ring-amber-200",
@@ -39,6 +42,27 @@ export default function CertificatesPage() {
   const [preview, setPreview] = useState(null);
   const [toast, setToast] = useState("");
   const [bulkIssue, setBulkIssue] = useState(null);
+  const [signatory, setSignatory] = useState(null);
+  const [signatoryError, setSignatoryError] = useState("");
+  const [signatoryOpen, setSignatoryOpen] = useState(false);
+
+  const refreshSignatory = useCallback(async () => {
+    try {
+      setSignatory(await loadCertificateSignatory());
+      setSignatoryError("");
+    } catch {
+      setSignatoryError("The authorized signatory could not be loaded.");
+    }
+  }, []);
+
+  useEffect(() => {
+    let alive = true;
+    loadCertificateSignatory().then(
+      (value) => { if (alive) setSignatory(value); },
+      () => { if (alive) setSignatoryError("The authorized signatory could not be loaded."); },
+    );
+    return () => { alive = false; };
+  }, []);
 
   useEffect(() => {
     if (!toast) return undefined;
@@ -55,11 +79,12 @@ export default function CertificatesPage() {
       ),
     [byStatus, query, tab],
   );
-  const issueTotal = 124 + Math.max(0, byStatus.issued.length - 8);
+  const eligible = useMemo(() => byStatus.approved.filter(isReadyToIssue), [byStatus]);
+  const issuing = Boolean(bulkIssue && bulkIssue.completed < bulkIssue.total);
   const tabs = [
     ["pending", "Pending Review", byStatus.pending.length],
     ["approved", "Approved", byStatus.approved.length],
-    ["issued", "Issued", issueTotal],
+    ["issued", "Issued", byStatus.issued.length],
     ["revoked", "Revoked", byStatus.revoked.length],
   ];
   const cards = [
@@ -74,21 +99,32 @@ export default function CertificatesPage() {
     ["Revoked", stats.revoked, Ban, "text-red-600 bg-red-50"],
   ];
 
-  const openPreview = (record) => setPreview(record);
+  const openPreview = (record, action) => setPreview({ record, action });
+  const runRowAction = async (key, record) => {
+    if (key === "review") return setReview(record);
+    if (key === "revoke") return openPreview(record, "revoke");
+    if (key === "copy") {
+      try {
+        await navigator.clipboard.writeText(record.certificateNo);
+        setToast(`Certificate number ${record.certificateNo} copied`);
+      } catch {
+        setToast("Could not copy the certificate number");
+      }
+      return undefined;
+    }
+    return openPreview(record);
+  };
   const approveRecord = (id) => {
     const result = approve(id);
     if (result.ok) {
       setReview(null);
-      setPreview(result.record);
+      setPreview({ record: result.record });
       setToast("Eligibility approved — certificate generated");
     }
     return result;
   };
 
   const issueEligibleCertificates = async () => {
-    const eligible = byStatus.approved.filter(
-      (item) => item.identityVerified && item.assessmentPassed && item.feePaid,
-    );
     if (!eligible.length) {
       setToast("No eligible approved certificates are waiting to be issued");
       return;
@@ -152,13 +188,21 @@ export default function CertificatesPage() {
           </div>
           <div className="flex items-center gap-2">
             <button
+              type="button"
+              onClick={() => setSignatoryOpen(true)}
+              className="inline-flex h-10 items-center gap-2 rounded-lg border bg-white px-3 text-sm font-semibold text-slate-700 shadow-sm hover:bg-slate-50"
+            >
+              <PenLine className="h-4 w-4" /> Signatory
+            </button>
+            <button
+              type="button"
               onClick={issueEligibleCertificates}
-              disabled={Boolean(
-                bulkIssue && bulkIssue.completed < bulkIssue.total,
-              )}
-              className="inline-flex h-9 items-center gap-2 rounded-lg bg-emerald-600 px-3 text-xs font-semibold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-50"
+              disabled={issuing || eligible.length === 0}
+              title={eligible.length === 0 ? "No approved certificates are ready to issue" : undefined}
+              className="inline-flex h-10 items-center gap-2 rounded-lg bg-emerald-600 px-4 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Award className="h-4 w-4" /> Issue all eligible
+              <span className="rounded-full bg-white/20 px-2 py-0.5 text-xs" aria-label={`${eligible.length} eligible`}>{eligible.length}</span>
             </button>
             <div className="flex items-center gap-2 rounded-lg border bg-white px-3 py-2 text-xs text-slate-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400">
               <ShieldAlert className="h-4 w-4 text-blue-600" /> All certificate
@@ -166,6 +210,26 @@ export default function CertificatesPage() {
             </div>
           </div>
         </header>
+
+        {eligible.length > 0 && !issuing && (
+          <div role="status" className="flex flex-wrap items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
+            <Award className="h-5 w-5 shrink-0 text-emerald-600" />
+            <span className="flex-1">
+              <b>{eligible.length} certificate{eligible.length === 1 ? " is" : "s are"} ready to issue.</b>{" "}
+              Identity, assessment and fee checks are complete.
+            </span>
+            <button type="button" onClick={() => setTab("approved")} className="font-semibold text-emerald-700 underline-offset-2 hover:underline">Review list</button>
+          </div>
+        )}
+        {(signatoryError || (signatory && !(signatory.name && signatory.signatureUrl))) && (
+          <div role="alert" className="flex flex-wrap items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+            <ShieldAlert className="h-5 w-5 shrink-0 text-amber-600" />
+            <span className="flex-1">{signatoryError || "Add your authorized signatory's name and signature so they appear on downloaded certificates."}</span>
+            <button type="button" onClick={signatoryError ? refreshSignatory : () => setSignatoryOpen(true)} className="font-semibold text-amber-800 underline-offset-2 hover:underline">
+              {signatoryError ? "Retry" : "Set signatory"}
+            </button>
+          </div>
+        )}
 
         <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           {cards.map(([label, value, Icon, tone], index) => (
@@ -360,12 +424,7 @@ export default function CertificatesPage() {
                             <Eye className="h-3.5 w-3.5" /> View Record
                           </button>
                         )}
-                        <button
-                          aria-label="More actions"
-                          className="rounded-lg border p-2 text-slate-500"
-                        >
-                          <MoreHorizontal className="h-4 w-4" />
-                        </button>
+                        <CertificateActionsMenu record={item} onAction={runRowAction} />
                       </div>
                     </td>
                   </tr>
@@ -405,20 +464,33 @@ export default function CertificatesPage() {
       )}
       {preview && (
         <CertificatePreview
-          record={preview}
+          key={preview.record.id}
+          record={preview.record}
+          initialAction={preview.action}
           onClose={() => setPreview(null)}
           onIssue={issue}
           onRevoke={revoke}
           notify={setToast}
+          signatory={signatory}
+          onEditSignatory={() => setSignatoryOpen(true)}
         />
       )}
+      {signatoryOpen && (
+        <SignatorySettings
+          signatory={signatory}
+          onClose={() => setSignatoryOpen(false)}
+          onSaved={refreshSignatory}
+        />
+      )}
+      {/* Notifications sit above every certificate dialog (z 1000-1010) and stack instead of overlapping. */}
+      <div className="pointer-events-none fixed bottom-5 right-5 z-[1100] flex w-[min(360px,calc(100vw-2.5rem))] flex-col items-end gap-2">
       {toast && (
-        <div className="fixed bottom-5 right-5 z-[100] rounded-lg bg-slate-900 px-4 py-3 text-sm text-white shadow-xl">
+        <div role="status" aria-live="polite" className="pointer-events-auto rounded-lg bg-slate-900 px-4 py-3 text-sm text-white shadow-xl">
           {toast}
         </div>
       )}
       {bulkIssue && (
-        <div className="fixed bottom-5 right-5 z-[105] w-[340px] rounded-xl border border-slate-700 bg-slate-900 p-4 text-white shadow-2xl">
+        <div role="status" aria-live="polite" className="pointer-events-auto w-full rounded-xl border border-slate-700 bg-slate-900 p-4 text-white shadow-2xl">
           <div className="flex items-center justify-between text-sm font-semibold">
             <span>Issuing certificates</span>
             <span>
@@ -454,6 +526,7 @@ export default function CertificatesPage() {
           )}
         </div>
       )}
+      </div>
     </main>
   );
 }

@@ -16,6 +16,10 @@ vi.mock('@shared/services/apiServices', () => ({
   getApiErrorMessage: error => error.message,
 }))
 vi.mock('@/api/students', () => ({ studentsApi: { list: async () => ({ data: data.students }) } }))
+vi.mock('@features/module-progress/services/moduleProgressApi', () => ({
+  moduleProgressApi: { organization: async () => ({ courses: [], mentors: [], activeBatches: 0 }) },
+  formatPercent: (value) => `${value}%`,
+}))
 vi.mock('@shared/services/mentorService', () => ({ mentorService: { getMentors: async () => [] } }))
 vi.mock('@shared/services/batchService', () => ({ batchService: { getOrganizationBatches: async () => [] } }))
 vi.mock('@shared/services/courseService', () => ({ courseService: { getCourses: async () => [] } }))

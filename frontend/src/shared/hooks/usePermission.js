@@ -54,6 +54,7 @@ const KNOWN_PERMISSION_MODULES = new Set([
   'dashboard', 'employees', 'courses', 'batches', 'attendance', 'assessments', 'reports',
   'students', 'classes', 'live-classes', 'employee-profile', 'leave', 'performance', 'calendar', 'settings', 'profile', 'schedule',
   'syllabus', 'assignments', 'resources', 'messages', 'announcements', 'certificates',
+  'website-enquiries', 'shifts',
 ])
 
 const permissionValue = (permission, ...keys) => {

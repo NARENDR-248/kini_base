@@ -17,6 +17,8 @@ import { classScheduleNotification } from '@shared/utils/classScheduleNotificati
 import { mentorNotificationRecipient, subscribeNotificationRefresh } from '@shared/utils/notificationRefresh'
 import MentorAnnouncementDialog from '../components/MentorAnnouncementDialog'
 import { notificationLoadError } from '@shared/utils/notificationLoadError'
+import { useNavigate } from 'react-router-dom'
+import { chatNotificationPath } from '@shared/utils/notificationDestination'
 
 const PAGE_SIZE = 12
 // Backend notifications carry a PascalCase `notificationType` enum (e.g. "LeaveRequestCreated")
@@ -57,7 +59,7 @@ const senderOf = (item) => {
   return match ? match[1].trim() : ''
 }
 
-function NoticeCard({ item, index, now, onRead, onDelete, menuOpen, onMenu }) {
+function NoticeCard({ item, index, now, onRead, onOpen, onDelete, menuOpen, onMenu }) {
   const sender = senderOf(item)
   const LeadIcon = leadIcon(item)
   const ActionIcon = actionIcon(item)
@@ -70,14 +72,14 @@ function NoticeCard({ item, index, now, onRead, onDelete, menuOpen, onMenu }) {
       {sender && !String(item.description).toLowerCase().includes('attachment')
         ? <span className={`grid h-12 w-12 shrink-0 place-items-center rounded-full text-sm font-bold ${AVATAR_TONES[index % AVATAR_TONES.length]}`}>{initials}</span>
         : <span className={`grid h-12 w-12 shrink-0 place-items-center rounded-full ${CATEGORY_TONES[item.category] || 'bg-slate-100 text-slate-500'}`}><LeadIcon className="h-6 w-6" /></span>}
-      <button type="button" onClick={() => onRead(item.id)} className="min-w-0 flex-1 text-left">
+      <button type="button" onClick={() => onOpen(item.id)} className="min-w-0 flex-1 text-left">
         <span className={`block truncate text-[15px] text-[#0f2a4a] dark:text-white ${item.unread ? 'font-bold' : 'font-semibold'}`}>{item.title}</span>
         <span className="mt-0.5 block truncate text-sm text-[#4b5f78] dark:text-slate-400">{item.description}</span>
         {item.scheduleLabel && <span className="mt-0.5 block truncate text-sm text-[#4b5f78]">{item.scheduleLabel}</span>}
         <span className="mt-1 flex items-center gap-2 text-xs text-[#5b6f88]"><User className="h-3.5 w-3.5" />{timeAgo(item.timestamp)}<span>•</span>{item.category}</span>
       </button>
       <span className={`hidden shrink-0 rounded-full px-4 py-1.5 text-xs font-bold sm:inline ${chipTone}`}>{chip}</span>
-      <button type="button" onClick={() => onRead(item.id)} aria-label={item.unread ? 'Mark as read' : 'Open notification'} className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-[#dfe7f1] bg-white text-[#133b5d] hover:bg-[#f6f9fd] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"><ActionIcon className="h-4 w-4" /></button>
+      <button type="button" onClick={() => onOpen(item.id)} aria-label={item.chatPath ? 'Open conversation' : item.unread ? 'Mark as read' : 'Open notification'} className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-[#dfe7f1] bg-white text-[#133b5d] hover:bg-[#f6f9fd] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"><ActionIcon className="h-4 w-4" /></button>
       <div className="relative">
         <button type="button" aria-label="More actions" aria-haspopup="menu" aria-expanded={menuOpen} onClick={(event) => { event.stopPropagation(); onMenu(menuOpen ? null : item.id) }} className="grid h-10 w-10 place-items-center rounded-xl border border-[#dfe7f1] bg-white text-[#133b5d] hover:bg-[#f6f9fd] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"><MoreVertical className="h-4 w-4" /></button>
         {menuOpen && <div role="menu" onClick={(event) => event.stopPropagation()} className="absolute right-0 top-11 z-20 w-44 rounded-xl border border-[#e6edf6] bg-white p-1 shadow-xl dark:border-slate-700 dark:bg-slate-900">
@@ -113,6 +115,7 @@ export function NotificationCenter({
   const [filterOpen, setFilterOpen] = useState(false)
   const [now] = useState(() => Date.now())
   const searchRef = useRef(null)
+  const navigate = useNavigate()
   const loadNotifications = useCallback(async (background = false) => {
     if (!recipientType || !recipientId) { setItems([]); setLoading(false); return }
     if (!background) setLoading(true)
@@ -136,6 +139,8 @@ export function NotificationCenter({
           priority: item.priority ?? 'Medium',
           timestamp: item.createdAt ?? item.timestamp ?? new Date().toISOString(),
           unread: !(item.isRead ?? item.read ?? false),
+          // Chat notifications open their conversation in this portal's Chat module.
+          chatPath: chatNotificationPath(item, recipientType),
         }
       })
       setItems(serverItems)
@@ -189,6 +194,15 @@ export function NotificationCenter({
     if (!item?.unread) return
     try { await notificationService.markRead(notificationId); setItems((old) => old.map((notice) => notice.id === notificationId ? { ...notice, unread: false } : notice)); await loadNotifications() }
     catch (error) { toast.error(error?.response?.data?.message || 'Unable to update notification.') }
+  }
+  // Row click / action icon: read it, then open what it points to. Chat
+  // notifications go straight to their conversation; read or unread alike.
+  const openNotification = async (notificationId) => {
+    const item = items.find((notice) => notice.id === notificationId)
+    await markRead(notificationId)
+    if (!item?.chatPath) return
+    window.dispatchEvent(new Event('kini:notifications-changed'))
+    navigate(item.chatPath)
   }
   const deleteNotification = async (notificationId) => {
     try { await notificationService.remove(notificationId); setItems((old) => old.filter((notice) => notice.id !== notificationId)); await loadNotifications(); toast.success('Notification deleted.') }
@@ -247,7 +261,7 @@ export function NotificationCenter({
           {loadError && <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">{loadError}<button type="button" className="ml-3 font-semibold underline" onClick={() => loadNotifications()}>Retry</button></div>}
           <section className="rounded-2xl border border-[#e6edf6] bg-white p-1.5 shadow-[0_4px_16px_rgba(15,42,74,.05)] dark:border-slate-700 dark:bg-slate-900">
             {loading ? <div className="space-y-1 p-1">{Array.from({ length: 6 }).map((_, i) => <div key={i} className="h-[72px] animate-pulse rounded-xl bg-slate-100 dark:bg-slate-800" />)}</div>
-              : visible.length ? <AnimatePresence>{visible.map((item, index) => <NoticeCard key={item.id} item={item} index={index} now={now} onRead={markRead} onDelete={deleteNotification} menuOpen={menuFor === item.id} onMenu={setMenuFor} />)}</AnimatePresence>
+              : visible.length ? <AnimatePresence>{visible.map((item, index) => <NoticeCard key={item.id} item={item} index={index} now={now} onRead={markRead} onOpen={openNotification} onDelete={deleteNotification} menuOpen={menuFor === item.id} onMenu={setMenuFor} />)}</AnimatePresence>
                 : !loadError && <div className="py-14 text-center text-sm text-slate-500"><Bell className="mx-auto mb-2 h-8 w-8 text-slate-300" />No notifications match your filters.</div>}
           </section>
           {pages > 1 && <div className="flex items-center justify-between gap-3">

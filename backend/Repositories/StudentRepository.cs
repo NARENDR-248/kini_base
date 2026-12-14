@@ -36,6 +36,7 @@ namespace TalentSphereAPI.Repositories
                     !x.IsDeleted)
                 .Include(x => x.Course)
                 .Include(x => x.Batch)
+                    .ThenInclude(b => b!.Mentor)
                 .Include(x => x.Mentor)
                 .AsQueryable();
 
@@ -130,6 +131,7 @@ namespace TalentSphereAPI.Repositories
                 .AsNoTracking()
                 .Include(x => x.Course)
                 .Include(x => x.Batch)
+                    .ThenInclude(b => b!.Mentor)
                 .Include(x => x.Mentor)
                 .FirstOrDefaultAsync(x =>
                     x.StudentId == id &&

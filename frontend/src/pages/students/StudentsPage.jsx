@@ -186,6 +186,25 @@ export default function StudentsPage() {
     );
     return saved;
   };
+  // Closing (or saving) an edit that was opened from another page, e.g. the
+  // Student Profile's Edit button (?edit=<id>&returnTo=<path>), goes back to
+  // that page. Only same-app paths are followed. Otherwise the edit
+  // parameters are cleared so the URL matches what is on screen.
+  const closeForm = () => {
+    setForm({ open: false, student: null });
+    const returnTo = location.state?.returnTo || searchParams.get("returnTo") || sessionStorage.getItem(EDIT_RETURN_KEY);
+    sessionStorage.removeItem(EDIT_RETURN_KEY);
+    if (editTargetId && isAppPath(returnTo)) {
+      navigate(returnTo, { replace: true });
+      return;
+    }
+    if (searchParams.has("edit") || searchParams.has("returnTo")) {
+      const next = new URLSearchParams(searchParams);
+      next.delete("edit");
+      next.delete("returnTo");
+      navigate({ pathname: location.pathname, search: next.toString() ? `?${next}` : "" }, { replace: true, state: {} });
+    }
+  };
   // Called after the extra courses of a multi-course save are enrolled.
   const enrolled = async (message) => {
     await retry();
@@ -376,7 +395,7 @@ export default function StudentsPage() {
       <StudentForm
         open={form.open}
         student={form.student}
-        onClose={() => setForm({ open: false, student: null })}
+        onClose={closeForm}
         onSave={save}
         onEnrolled={enrolled}
       />
@@ -384,6 +403,11 @@ export default function StudentsPage() {
     </main>
   );
 }
+
+// Written by the Student Profile's Edit button.
+const EDIT_RETURN_KEY = "organization-student-edit-return";
+// A path inside this app ("/organization/..."), never another site ("//x", "https://x").
+const isAppPath = (value) => typeof value === "string" && /^\/(?![/\\])/.test(value);
 
 function Toast({ message }) {
   return createPortal(

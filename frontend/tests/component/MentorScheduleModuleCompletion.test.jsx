@@ -3,16 +3,16 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import MentorCalendar from "../../src/features/mentor/pages/MentorCalendar";
 import { liveClassService } from "../../src/features/live-classes/services/liveClassService";
-import { courseService } from "../../src/shared/services/courseService";
 import { getMentorDashboardBatches, getMentorDashboardCourses } from "../../src/shared/services/mentorService";
-import { toSyllabusModuleOptions } from "../../src/features/live-classes/hooks/useCourseSyllabusModules";
-import { modulesForBatch } from "../../src/features/mentor/utils/mentorScheduleOptions";
+import { moduleProgressApi } from "../../src/features/module-progress/services/moduleProgressApi";
+import { toScheduleModuleOptions } from "../../src/features/module-progress/hooks/useScheduleModuleOptions";
 
 vi.mock("../../src/features/live-classes/services/liveClassService", () => ({
   liveClassService: { dropdowns: vi.fn(), list: vi.fn(), create: vi.fn() },
 }));
-vi.mock("../../src/shared/services/courseService", () => ({
-  courseService: { getSyllabus: vi.fn() },
+vi.mock("../../src/features/module-progress/services/moduleProgressApi", async (importOriginal) => ({
+  ...(await importOriginal()),
+  moduleProgressApi: { moduleOptions: vi.fn() },
 }));
 vi.mock("../../src/shared/services/mentorService", () => ({
   getMentorDashboardBatches: vi.fn(),
@@ -28,17 +28,27 @@ vi.mock("../../src/pages/schedule/SchedulePage", () => ({
 vi.mock("../../src/features/mentor/pages/MentorLiveClasses", () => ({ default: () => null }));
 vi.mock("../../src/features/mentor/pages/MentorRecordedSessions", () => ({ default: () => null }));
 
-// Batch-tagged completion records (the contract the backend needs to add).
-// Module 1 is completed in batch 20 only; batch 21 has completed nothing.
-const SYLLABI = {
-  10: { modules: [
-    { moduleId: 1001, moduleNumber: 1, moduleName: "React.js Fundamentals", batchProgress: [{ batchId: 20, isCompleted: true }, { batchId: 21, isCompleted: false }] },
-    { moduleId: 1002, moduleNumber: 2, moduleName: "Components, Props and State", batchProgress: [{ batchId: 20, isCompleted: false }] },
-    { moduleId: 1003, moduleNumber: 3, moduleName: "Hooks and Routing" },
-  ] },
-  11: { modules: [
-    { moduleId: 1101, moduleNumber: 1, moduleName: "Node Basics", batchProgress: [{ batchId: "22", status: "Completed" }] },
-  ] },
+// What GET /live-classes/module-options returns. The server decides eligibility from the
+// batch's approved syllabus version: Regular → modules not yet delivered; Revision → started
+// or delivered modules. Batch 20 has delivered Module 1; batch 21 has delivered nothing;
+// batch 22 has delivered everything.
+const M1 = { moduleId: 1001, sequenceNumber: 1, moduleName: "React.js Fundamentals", status: "Completed", topics: [] };
+const M2 = {
+  moduleId: 1002, sequenceNumber: 2, moduleName: "Components, Props and State", status: "InProgress",
+  topics: [
+    { topicId: 2001, topicNumber: 1, topicName: "Props", isMandatory: true, isCovered: true },
+    { topicId: 2002, topicNumber: 2, topicName: "State", isMandatory: true, isCovered: false },
+    { topicId: 2003, topicNumber: 3, topicName: "Context", isMandatory: false, isCovered: false },
+  ],
+};
+const M3 = { moduleId: 1003, sequenceNumber: 3, moduleName: "Hooks and Routing", status: "Pending", topics: [] };
+const pending = (module) => ({ ...module, status: "Pending", topics: module.topics.map((topic) => ({ ...topic, isCovered: false })) });
+const SERVER = {
+  "20|Regular": { modules: [M2, M3], emptyReason: "" },
+  "20|Revision": { modules: [M1, M2], emptyReason: "" },
+  "21|Regular": { modules: [pending(M1), pending(M2), pending(M3)], emptyReason: "" },
+  "21|Revision": { modules: [], emptyReason: "No module of this batch has been started yet, so there is nothing to revise." },
+  "22|Regular": { modules: [], emptyReason: "Every module of this batch's syllabus has been delivered. Schedule a revision class instead." },
 };
 
 beforeEach(() => {
@@ -52,161 +62,145 @@ beforeEach(() => {
   liveClassService.dropdowns.mockResolvedValue({ courses: [], batches: [], mentors: [], platforms: [], statuses: [] });
   liveClassService.list.mockResolvedValue([]);
   liveClassService.create.mockResolvedValue({ liveClassId: 900 });
-  courseService.getSyllabus.mockImplementation(async (courseId) => SYLLABI[courseId]);
+  moduleProgressApi.moduleOptions.mockImplementation(async (batchId, classType) => SERVER[`${batchId}|${classType}`]);
 });
 afterEach(cleanup);
 
 const field = (dialog, label) => within(dialog).getByLabelText(label);
 const set = (dialog, label, value) => fireEvent.change(field(dialog, label), { target: { value } });
-const moduleOptions = (dialog) => Array.from(field(dialog, /^Module/).options).filter((option) => option.value)
-  .map((option) => ({ value: option.value, label: option.textContent, disabled: option.disabled }));
+const optionsOf = (select) => Array.from(select.options).filter((option) => option.value).map((option) => option.value);
 
-const openWith = async (course, batch) => {
+const open = async () => {
   render(<MemoryRouter><MentorCalendar /></MemoryRouter>);
   fireEvent.click(screen.getByRole("button", { name: "Open scheduler" }));
   const dialog = await screen.findByRole("dialog");
   await waitFor(() => expect(field(dialog, /^Course/)).not.toBeDisabled());
+  return dialog;
+};
+const openWith = async (course, batch, classType) => {
+  const dialog = await open();
   set(dialog, /^Course/, course);
-  await waitFor(() => expect(field(dialog, /^Module/)).not.toHaveAttribute("aria-busy"));
   if (batch) set(dialog, /^Batch/, batch);
+  if (classType) set(dialog, /^Class Type/, classType);
+  if (batch) await waitFor(() => expect(field(dialog, /^Module/)).not.toHaveAttribute("aria-busy"));
   return dialog;
 };
 const fillRest = (dialog) => {
   set(dialog, /Class Title/, "Next session");
-  set(dialog, /^Date/, "2026-11-02");
+  set(dialog, /^Date/, "2026-12-08");
   set(dialog, /Start Time/, "10:00");
   set(dialog, /End Time/, "11:00");
   set(dialog, /Meeting Platform/, "Zoom");
   set(dialog, /Meeting URL/, "https://zoom.us/j/555");
 };
 
-describe("module completion per course + batch", () => {
-  it("shows a module completed in the batch as disabled with a Completed label", async () => {
+describe("Regular classes", () => {
+  it("offers only the modules the server lists for the batch and never a delivered one", async () => {
     const dialog = await openWith("10", "20");
-    expect(moduleOptions(dialog)).toEqual([
-      { value: "1001", label: "Module 1 — React.js Fundamentals (Completed)", disabled: true },
-      { value: "1002", label: "Module 2 — Components, Props and State", disabled: false },
-      { value: "1003", label: "Module 3 — Hooks and Routing", disabled: false },
-    ]);
+    expect(field(dialog, /^Class Type/)).toHaveValue("Regular");
+    expect(moduleProgressApi.moduleOptions).toHaveBeenLastCalledWith("20", "Regular");
+    expect(optionsOf(field(dialog, /^Module/))).toEqual(["1002", "1003"]);
+    expect(within(dialog).getByRole("option", { name: "Module 2 — Components, Props and State (in progress)" })).toBeTruthy();
   });
 
-  it("schedules the next eligible module", async () => {
+  it("schedules a module with a topic and sends classType and topicId", async () => {
     const dialog = await openWith("10", "20");
     set(dialog, /^Module/, "1002");
+    expect(optionsOf(field(dialog, /^Topic/))).toEqual(["2001", "2002", "2003"]);
+    expect(within(dialog).getByRole("option", { name: "1. Props (covered)" })).toBeTruthy();
+    expect(within(dialog).getByRole("option", { name: "3. Context (optional)" })).toBeTruthy();
+    set(dialog, /^Topic/, "2002");
     fillRest(dialog);
     fireEvent.submit(dialog);
     await waitFor(() => expect(liveClassService.create).toHaveBeenCalledTimes(1));
-    expect(liveClassService.create.mock.calls[0][0]).toMatchObject({ courseId: 10, batchId: 20 });
+    expect(liveClassService.create.mock.calls[0][0]).toMatchObject({ courseId: 10, batchId: 20, moduleId: 1002, classType: "Regular", topicId: 2002 });
   });
 
-  it("rejects a completed module on submit instead of sending the request", async () => {
+  it("refetches per batch: a module delivered in one batch is still offered in another", async () => {
     const dialog = await openWith("10", "21");
+    expect(optionsOf(field(dialog, /^Module/))).toEqual(["1001", "1002", "1003"]);
     set(dialog, /^Module/, "1001");
-    expect(field(dialog, /^Module/)).toHaveValue("1001");
-    fillRest(dialog);
-    // The mentor switches to the batch where Module 1 is done: it is cleared.
     set(dialog, /^Batch/, "20");
+    // Changing the batch clears the module and topic.
     expect(field(dialog, /^Module/)).toHaveValue("");
+    await waitFor(() => expect(optionsOf(field(dialog, /^Module/))).toEqual(["1002", "1003"]));
+    expect(moduleProgressApi.moduleOptions).toHaveBeenLastCalledWith("20", "Regular");
+  });
+
+  it("explains with the server's reason and blocks submit when no module can be scheduled", async () => {
+    const dialog = await openWith("11", "22");
+    const reason = SERVER["22|Regular"].emptyReason;
+    expect(field(dialog, /^Module/)).toBeDisabled();
+    expect(within(dialog).getByText(reason)).toBeTruthy();
+    fillRest(dialog);
+    fireEvent.submit(dialog);
+    await waitFor(() => expect(field(dialog, /^Module/)).toHaveAttribute("aria-invalid", "true"));
+    expect(within(dialog).getByText(reason)).toBeTruthy();
+    expect(liveClassService.create).not.toHaveBeenCalled();
+  });
+
+  it("requires a module", async () => {
+    const dialog = await openWith("10", "21");
+    fillRest(dialog);
     fireEvent.submit(dialog);
     expect(await within(dialog).findByText("Select a module.")).toBeTruthy();
     expect(liveClassService.create).not.toHaveBeenCalled();
   });
+});
 
-  it("keeps the same module available in a batch where it is not completed", async () => {
-    const dialog = await openWith("10", "21");
-    expect(moduleOptions(dialog).every((option) => !option.disabled)).toBe(true);
-    expect(moduleOptions(dialog)[0].label).toBe("Module 1 — React.js Fundamentals");
-  });
-
-  it("refreshes completion when the batch or course changes", async () => {
-    const dialog = await openWith("10", "21");
-    expect(moduleOptions(dialog)[0].disabled).toBe(false);
-    set(dialog, /^Batch/, "20");
-    expect(moduleOptions(dialog)[0].disabled).toBe(true);
-
-    set(dialog, /^Course/, "11");
-    await waitFor(() => expect(moduleOptions(dialog).map((option) => option.value)).toEqual(["1101"]));
-    expect(field(dialog, /^Batch/)).toHaveValue("");
-    expect(moduleOptions(dialog)[0].disabled).toBe(false);
-    set(dialog, /^Batch/, "22");
-    expect(courseService.getSyllabus).toHaveBeenLastCalledWith("11");
-  });
-
-  it("disables the dropdown and explains when every module is completed", async () => {
-    const dialog = await openWith("11", "22");
-    expect(field(dialog, /^Module/)).toBeDisabled();
-    expect(within(dialog).getByRole("option", { name: "All modules completed for this batch" })).toBeTruthy();
+describe("Revision classes", () => {
+  it("offers delivered and in-progress modules, and switching type clears the module", async () => {
+    const dialog = await openWith("10", "20");
+    set(dialog, /^Module/, "1002");
+    set(dialog, /^Class Type/, "Revision");
+    expect(field(dialog, /^Module/)).toHaveValue("");
+    await waitFor(() => expect(optionsOf(field(dialog, /^Module/))).toEqual(["1001", "1002"]));
+    expect(moduleProgressApi.moduleOptions).toHaveBeenLastCalledWith("20", "Revision");
+    set(dialog, /^Module/, "1001");
     fillRest(dialog);
     fireEvent.submit(dialog);
-    expect(await within(dialog).findByText("All modules completed for this batch.")).toBeTruthy();
-    expect(liveClassService.create).not.toHaveBeenCalled();
+    await waitFor(() => expect(liveClassService.create).toHaveBeenCalledTimes(1));
+    expect(liveClassService.create.mock.calls[0][0]).toMatchObject({ moduleId: 1001, classType: "Revision" });
   });
 
-  it("marks nothing completed when the syllabus has no batch completion records (today's API)", async () => {
-    courseService.getSyllabus.mockResolvedValue({ modules: [{ moduleId: 1001, moduleNumber: 1, moduleName: "React.js Fundamentals", progress: 100, topics: [{ topicId: 1, isCompleted: true }] }] });
-    const dialog = await openWith("10", "20");
-    expect(moduleOptions(dialog)).toEqual([{ value: "1001", label: "Module 1 — React.js Fundamentals", disabled: false }]);
-    // Unknown completion is reported, not silently treated as "not completed".
-    expect(within(dialog).getByText(/completion can.t be verified for this batch/i)).toBeTruthy();
-  });
-
-  it("reports unverified completion when only some modules have a record for the batch", async () => {
-    const dialog = await openWith("10", "20");
-    expect(within(dialog).getByText(/completion can.t be verified for this batch/i)).toBeTruthy();
-  });
-
-  it("shows no verification error when every module has a record for the batch", async () => {
-    courseService.getSyllabus.mockResolvedValue({ modules: [
-      { moduleId: 1001, moduleNumber: 1, moduleName: "React.js Fundamentals", batchProgress: [{ batchId: 21, isCompleted: true }] },
-      { moduleId: 1002, moduleNumber: 2, moduleName: "Components, Props and State", batchProgress: [{ batchId: 21, isCompleted: false }] },
-    ] });
-    const dialog = await openWith("10", "21");
-    expect(moduleOptions(dialog).map((option) => option.disabled)).toEqual([true, false]);
-    expect(within(dialog).queryByText(/completion can.t be verified/i)).toBeNull();
+  it("shows why there is nothing to revise", async () => {
+    const dialog = await openWith("10", "21", "Revision");
+    expect(within(dialog).getByText(SERVER["21|Revision"].emptyReason)).toBeTruthy();
   });
 });
 
 describe("module loading states do not crash the form", () => {
-  it("shows loading while the syllabus is fetched", async () => {
-    courseService.getSyllabus.mockReturnValue(new Promise(() => {}));
-    render(<MemoryRouter><MentorCalendar /></MemoryRouter>);
-    fireEvent.click(screen.getByRole("button", { name: "Open scheduler" }));
-    const dialog = await screen.findByRole("dialog");
-    await waitFor(() => expect(field(dialog, /^Course/)).not.toBeDisabled());
+  it("asks for a batch before loading modules", async () => {
+    const dialog = await openWith("10");
+    expect(within(dialog).getByRole("option", { name: "Select a batch first" })).toBeTruthy();
+    expect(moduleProgressApi.moduleOptions).not.toHaveBeenCalled();
+  });
+
+  it("shows loading while the options are fetched", async () => {
+    moduleProgressApi.moduleOptions.mockReturnValue(new Promise(() => {}));
+    const dialog = await open();
     set(dialog, /^Course/, "10");
-    expect(await within(dialog).findByRole("option", { name: "Loading modules…" })).toBeTruthy();
     set(dialog, /^Batch/, "20");
+    expect(await within(dialog).findByRole("option", { name: "Loading modules…" })).toBeTruthy();
     expect(field(dialog, /^Module/)).toBeDisabled();
   });
 
-  it("shows an error when the syllabus request fails", async () => {
-    courseService.getSyllabus.mockRejectedValue(Object.assign(new Error("boom"), { response: { status: 500 } }));
+  it("shows the server's error when the request fails", async () => {
+    moduleProgressApi.moduleOptions.mockRejectedValue(new Error("You are not assigned to this batch."));
     const dialog = await openWith("10", "20");
     expect(within(dialog).getByRole("option", { name: "Couldn't load modules" })).toBeTruthy();
+    expect(within(dialog).getByText("You are not assigned to this batch.")).toBeTruthy();
     expect(field(dialog, /^Module/)).toBeDisabled();
-  });
-
-  it("shows the empty state for a course without modules", async () => {
-    courseService.getSyllabus.mockResolvedValue({ modules: [] });
-    const dialog = await openWith("10", "20");
-    expect(within(dialog).getByRole("option", { name: "No modules in this course" })).toBeTruthy();
-    // The backend requires a moduleId, so the class cannot be scheduled.
-    fireEvent.submit(dialog);
-    expect(await within(dialog).findByText("This course has no syllabus modules. Add one before scheduling.")).toBeTruthy();
-    expect(liveClassService.create).not.toHaveBeenCalled();
   });
 });
 
-describe("helpers", () => {
-  it("reads only explicit batch-tagged completion", () => {
-    const options = toSyllabusModuleOptions({ modules: [
-      { moduleId: 1, moduleName: "A", batchProgress: [{ batchId: 5, isCompleted: true }, { batchId: 6, isCompleted: "yes" }, { isCompleted: true }] },
-      { moduleId: 2, moduleName: "B", isCompleted: true, progress: 100 },
-    ] });
-    expect(options[0].completedBatchIds).toEqual(["5"]);
-    expect(options[1]).not.toHaveProperty("completedBatchIds");
-    expect(modulesForBatch({ status: "ready", options }, "6").options.some((option) => option.completed)).toBe(false);
-    expect(modulesForBatch({ status: "ready", options }, "").options.some((option) => option.completed)).toBe(false);
-    expect(modulesForBatch({ status: "ready", options }, 5).options[0].completed).toBe(true);
+describe("toScheduleModuleOptions", () => {
+  it("maps the server response without inventing modules", () => {
+    expect(toScheduleModuleOptions(undefined)).toEqual([]);
+    expect(toScheduleModuleOptions({ modules: [{ moduleName: "No id" }] })).toEqual([]);
+    const [option] = toScheduleModuleOptions({ modules: [M2] });
+    expect(option).toMatchObject({ value: "1002", status: "InProgress" });
+    expect(option.description).toBe("Status: In progress · 1 of 2 mandatory topics covered");
+    expect(option.topics.map((topic) => topic.value)).toEqual(["2001", "2002", "2003"]);
   });
 });

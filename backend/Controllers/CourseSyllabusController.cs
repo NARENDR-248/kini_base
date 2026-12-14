@@ -1,6 +1,8 @@
 ﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using TalentSphereAPI.Authorization;
 using TalentSphereAPI.DTOs.CourseSyllabus;
+using TalentSphereAPI.Services.ModuleProgress;
 using TalentSphereAPI.Services;
 using TalentSphereAPI.Services.Interfaces;
 
@@ -14,11 +16,17 @@ namespace TalentSphereAPI.Controllers
     {
         private readonly ICourseSyllabusService _service;
         private readonly ISyllabusPdfParserService _pdfParserService;
+        private readonly IProgressActorResolver _actors;
+        private readonly ISyllabusVersionService _versions;
 
         public CourseSyllabusController(
      ICourseSyllabusService service,
-     ISyllabusPdfParserService pdfParserService)
+     ISyllabusPdfParserService pdfParserService,
+     IProgressActorResolver actors,
+     ISyllabusVersionService versions)
         {
+            _actors = actors;
+            _versions = versions;
             _service = service;
             _pdfParserService = pdfParserService;
         }
@@ -29,17 +37,27 @@ namespace TalentSphereAPI.Controllers
         // =====================================================
 
         [HttpPost]
+        [HasPermission("Courses", "Edit")]
+        [ModuleProgressErrors]
         public async Task<IActionResult> CreateSyllabus(
             int courseId,
             [FromBody] CreateCourseSyllabusDto dto)
         {
             try
             {
+                var actor = await _actors.ResolveAsync(User, HttpContext.RequestAborted);
+                if (actor.Kind == ProgressActorKind.Student)
+                    throw ModuleProgressException.Forbidden("Students cannot change a syllabus.");
+
                 var result =
                     await _service
                         .CreateOrReplaceAsync(
                             courseId,
                             dto);
+
+                // A course's first saved syllabus becomes version 1 (published when an
+                // organization admin saved it, otherwise waiting for approval).
+                await _versions.EnsureInitialVersionAsync(actor, courseId, HttpContext.RequestAborted);
 
                 return Ok(new
                 {
@@ -75,6 +93,7 @@ namespace TalentSphereAPI.Controllers
         // =====================================================
 
         [HttpGet]
+        [HasPermission("Courses", "View")]
         public async Task<IActionResult> GetSyllabus(
     int courseId,
     [FromQuery] int? batchId)

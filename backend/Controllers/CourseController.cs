@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Authorization;
+﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Mvc;
 using TalentSphereAPI.Authorization;
@@ -16,13 +16,16 @@ namespace TalentSphereAPI.Controllers
     {
         private readonly ICourseService _service;
         private readonly ApplicationDbContext _context;
+        private readonly int _publicSiteOrganizationId;
 
         public CoursesController(
             ICourseService service,
-            ApplicationDbContext context)
+            ApplicationDbContext context,
+            Microsoft.Extensions.Options.IOptions<TalentSphereAPI.Models.PublicSiteOptions>? publicSite = null)
         {
             _service = service;
             _context = context;
+            _publicSiteOrganizationId = publicSite?.Value.OrganizationId ?? new TalentSphereAPI.Models.PublicSiteOptions().OrganizationId;
         }
 
         // =====================================================
@@ -296,24 +299,21 @@ namespace TalentSphereAPI.Controllers
 
         [HttpGet("{id:int}/pdf")]
         [HasPermission("Courses", "view")]
-        public async Task<IActionResult> GetPdf(int id)
+        public async Task<IActionResult> GetPdf(int id, [FromQuery] bool download = false)
         {
             var pdf =
                 await _service.GetPdfAsync(id);
 
-            if (pdf == null)
+            return pdf.Status switch
             {
-                return NotFound(new
-                {
-                    Message =
-                        "Course PDF not found."
-                });
-            }
-
-            return PhysicalFile(
-                pdf.Value.FilePath,
-                "application/pdf",
-                enableRangeProcessing: true);
+                CoursePdfStatus.CourseNotFound => NotFound(new { code = "COURSE_NOT_FOUND", Message = "Course not found." }),
+                CoursePdfStatus.NoPdf => NotFound(new { code = "NO_COURSE_PDF", Message = "No PDF has been uploaded for this course yet." }),
+                CoursePdfStatus.FileMissing => NotFound(new { code = "COURSE_PDF_FILE_MISSING", Message = "This course's PDF file is missing on the server. Upload the PDF again." }),
+                // Inline opens in the browser's viewer; ?download=true asks the browser to save it.
+                _ => download
+                    ? PhysicalFile(pdf.FilePath!, "application/pdf", pdf.FileName, enableRangeProcessing: true)
+                    : PhysicalFile(pdf.FilePath!, "application/pdf", enableRangeProcessing: true),
+            };
         }
         // =====================================================
         // PUBLIC COURSE CATALOGUE
@@ -365,16 +365,20 @@ namespace TalentSphereAPI.Controllers
             }
 
             // IMPORTANT:
-            // Do not apply the current tenant's OrganizationId.
-            // Only explicitly published, active, non-archived
-            // courses are available publicly.
+            // Do not apply the signed-in user's OrganizationId (this endpoint is anonymous).
+            // The catalogue belongs to the main public site's institute (PublicSite:OrganizationId),
+            // chosen by the server: another institute's courses must never appear on this site.
+            // Only explicitly published, active, non-archived courses are available publicly.
+            var siteOrganizationId = _publicSiteOrganizationId;
             IQueryable<TalentSphereAPI.Models.Course> query =
                 _context.Courses
                     .AsNoTracking()
                     .Where(c =>
+                        c.OrganizationId == siteOrganizationId &&
                         c.Status &&
                         c.IsPublic &&
-                        !c.IsArchived);
+                        !c.IsArchived &&
+                        c.Organization.Status == TalentSphereAPI.Models.OrganizationStatus.Active);
 
             // Search.
             if (!string.IsNullOrWhiteSpace(search))
@@ -518,7 +522,8 @@ namespace TalentSphereAPI.Controllers
                     c.CourseId == id &&
                     c.Status &&
                     c.IsPublic &&
-                    !c.IsArchived)
+                    !c.IsArchived &&
+                    c.Organization.Status == TalentSphereAPI.Models.OrganizationStatus.Active)
                 .Select(c => new PublicCourseDetailDto
                 {
                     CourseId = c.CourseId,

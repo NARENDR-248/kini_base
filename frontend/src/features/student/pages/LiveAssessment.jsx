@@ -4,11 +4,12 @@ import { motion, AnimatePresence } from 'framer-motion'
 import {
   Clock, AlertCircle, CheckCircle, HelpCircle, ChevronLeft,
   ChevronRight, Flag, Send, Maximize2, Minimize2,
-  Loader2
+  Loader2, ShieldCheck
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import assessmentService from '@/services/assessmentService'
 import { getApiErrorMessage } from '@shared/services/apiServices'
+import useExamMonitor, { clearExamReloadMarker } from '../hooks/useExamMonitor'
 
 export default function LiveAssessment() {
   const { id } = useParams()
@@ -32,7 +33,12 @@ export default function LiveAssessment() {
   const [fullscreen, setFullscreen] = useState(false)
   const [showSubmitModal, setShowSubmitModal] = useState(false)
   const [submitting, setSubmitting] = useState(false)
+  // Phase 7J: real autosave status ('idle' | 'saving' | 'saved' | 'error'), the server's deadline, and the
+  // start notice (fullscreen is requested from the student's click, which browsers require).
   const [autoSaveStatus, setAutoSaveStatus] = useState('idle')
+  const [ready, setReady] = useState(false)
+  const deadlineRef = useRef(0)
+  const pendingSaves = useRef(0)
   const timerRef = useRef(null)
   const containerRef = useRef(null)
   const submittedRef = useRef(false)
@@ -43,8 +49,21 @@ export default function LiveAssessment() {
     assessmentService.getAttempt(studentAssessmentId)
       .then((attempt) => {
         if (!mounted) return
+        if (attempt.status && attempt.status !== 'InProgress') {
+          clearExamReloadMarker(studentAssessmentId)
+          navigate(`/student/assessments/${id}/results`, { state: { studentAssessmentId, assessmentTitle: attempt.title }, replace: true })
+          return
+        }
         setAssessment(attempt)
-        setTimeLeft(Math.max(0, Number(attempt.durationMinutes ?? location.state?.assessment?.duration ?? 0)) * 60)
+        // Phase 7J: count down from the server's remaining time, never from the full duration or this device's clock.
+        const remaining = Math.max(0, Number(attempt.remainingSeconds ?? 0))
+        deadlineRef.current = Date.now() + remaining * 1000
+        setTimeLeft(remaining)
+        const restored = {}
+        for (const a of attempt.savedAnswers || []) {
+          if (a.selectedOptionId !== null && a.selectedOptionId !== undefined) restored[a.questionId] = a.selectedOptionId
+        }
+        setAnswers(restored)
       })
       .catch((error) => {
         if (!mounted) return
@@ -75,8 +94,20 @@ export default function LiveAssessment() {
   const progressPercent = totalQuestions > 0 ? (answeredCount / totalQuestions) * 100 : 0
   const warning = timeLeft < 300 // Less than 5 minutes
 
+  const handleSubmitRef = useRef(null)
   const handleAnswer = (questionId, optionId) => {
     setAnswers(prev => ({ ...prev, [questionId]: optionId }))
+    // Phase 7J: save each answer on the server straight away (survives refresh, network drops and the timer).
+    pendingSaves.current += 1
+    setAutoSaveStatus('saving')
+    assessmentService.saveAnswer(studentAssessmentId, questionId, optionId)
+      .then(() => { pendingSaves.current -= 1; if (pendingSaves.current === 0) setAutoSaveStatus('saved') })
+      .catch((error) => {
+        pendingSaves.current -= 1
+        setAutoSaveStatus('error')
+        if (error?.response?.status === 409) handleSubmitRef.current?.()
+        else toast.error(getApiErrorMessage(error, 'This answer could not be saved. Check your connection.'))
+      })
   }
 
   const toggleReview = (questionId) => {
@@ -104,6 +135,7 @@ export default function LiveAssessment() {
           })),
       }
       await assessmentService.submitAttempt(payload)
+      clearExamReloadMarker(studentAssessmentId)
       // The backend confirmed the submission — navigate to the result page,
       // which loads the actual score via GET .../result/{id}. Nothing about
       // pass/fail or score is computed here.
@@ -119,6 +151,12 @@ export default function LiveAssessment() {
         replace: true,
       })
     } catch (error) {
+      // Already submitted (timer, another tab or the violation limit): show the result instead of retrying.
+      if (error?.response?.status === 409) {
+        clearExamReloadMarker(studentAssessmentId)
+        navigate(`/student/assessments/${id}/results`, { state: { studentAssessmentId, assessmentTitle: assessment?.title }, replace: true })
+        return
+      }
       submittedRef.current = false
       setSubmitting(false)
       toast.error(getApiErrorMessage(error, 'Unable to submit this assessment. Please try again.'))
@@ -129,30 +167,34 @@ export default function LiveAssessment() {
   // Timer
   useEffect(() => {
     if (!assessment || !totalQuestions) return undefined
+    handleSubmitRef.current = handleSubmit
     timerRef.current = setInterval(() => {
-      setTimeLeft(prev => {
-        if (prev <= 1) {
-          clearInterval(timerRef.current)
-          handleSubmit()
-          return 0
-        }
-        return prev - 1
-      })
+      const left = Math.max(0, Math.round((deadlineRef.current - Date.now()) / 1000))
+      setTimeLeft(left)
+      if (left <= 0) {
+        clearInterval(timerRef.current)
+        handleSubmit()
+      }
     }, 1000)
     return () => clearInterval(timerRef.current)
   }, [assessment, totalQuestions, handleSubmit])
 
-  // Auto-save indicator (visual only — answers live in local state and are
-  // sent to the backend in one batch on submit, matching submitAttempt's
-  // request shape; there is no incremental-save endpoint in scope).
-  useEffect(() => {
-    const saveTimer = setInterval(() => {
-      setAutoSaveStatus('saving')
-      setTimeout(() => setAutoSaveStatus('saved'), 500)
-      setTimeout(() => setAutoSaveStatus('idle'), 1500)
-    }, 15000)
-    return () => clearInterval(saveTimer)
-  }, [])
+  // Phase 7J: activity monitoring while the attempt is open (for mentor review).
+  useExamMonitor(studentAssessmentId, Boolean(assessment) && !submitting, {
+    finishedRef: submittedRef,
+    onAutoSubmitted: () => {
+      toast.error('Your exam was submitted because the activity limit for this exam was reached.')
+      clearExamReloadMarker(studentAssessmentId)
+      navigate(`/student/assessments/${id}/results`, { state: { studentAssessmentId, assessmentTitle: assessment?.title }, replace: true })
+    },
+  })
+
+  const beginExam = async (withFullscreen) => {
+    if (withFullscreen && !document.fullscreenElement) {
+      try { await document.documentElement.requestFullscreen() } catch { /* browser refused: continue */ }
+    }
+    setReady(true)
+  }
 
   const toggleFullscreen = async () => {
     if (!document.fullscreenElement) {
@@ -197,6 +239,25 @@ export default function LiveAssessment() {
   if (!totalQuestions) {
     return <div className="grid h-screen place-items-center bg-slate-50 p-6 text-center dark:bg-slate-950"><div><AlertCircle className="mx-auto mb-3 h-10 w-10 text-amber-500" /><h1 className="text-lg font-bold text-slate-900 dark:text-white">Questions are not published yet</h1><p className="mt-2 max-w-md text-sm text-slate-500">Your mentor has not published questions for this assessment. Please return after the assessment is ready.</p><button type="button" onClick={() => navigate('/student/assessments')} className="mt-5 rounded-xl bg-blue-600 px-4 py-2 text-sm font-bold text-white">Back to Assessments</button></div></div>
   }
+
+  const startNotice = !ready && (
+    <div className="fixed inset-0 z-[60] grid place-items-center bg-slate-950/70 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="exam-start-title">
+      <div className="w-full max-w-lg rounded-3xl bg-white p-7 shadow-2xl dark:bg-slate-900">
+        <span className="grid h-12 w-12 place-items-center rounded-2xl bg-blue-50 text-blue-600 dark:bg-blue-500/10"><ShieldCheck className="h-6 w-6" /></span>
+        <h2 id="exam-start-title" className="mt-4 text-xl font-bold text-slate-900 dark:text-white">{assessment.title}</h2>
+        <ul className="mt-4 space-y-2 text-sm text-slate-600 dark:text-slate-300">
+          <li>• The timer is kept by the server: <strong>{formatTime(timeLeft)}</strong> left. It keeps running if you close this page.</li>
+          <li>• Every answer is saved as you choose it, so a refresh or a dropped connection won't lose it.</li>
+          <li>• This exam records activity such as switching tabs, leaving fullscreen, copying or pasting. Your mentor may review it. Copy, paste and right-click are turned off here.</li>
+          <li>• When time is up, the answers you saved are submitted for you.</li>
+        </ul>
+        <div className="mt-6 flex flex-col gap-2 sm:flex-row">
+          <button type="button" onClick={() => beginExam(true)} className="flex-1 rounded-xl bg-blue-600 px-4 py-3 text-sm font-bold text-white hover:bg-blue-700">{Object.keys(answers).length ? 'Continue in fullscreen' : 'Start in fullscreen'}</button>
+          <button type="button" onClick={() => beginExam(false)} className="rounded-xl border px-4 py-3 text-sm font-bold text-slate-700 dark:border-slate-700 dark:text-slate-200">{Object.keys(answers).length ? 'Continue' : 'Start'}</button>
+        </div>
+      </div>
+    </div>
+  )
 
   const getQuestionStatus = (qId) => {
     if (markedForReview.has(qId)) return 'review'
@@ -270,7 +331,8 @@ export default function LiveAssessment() {
   }
 
   return (
-    <div ref={containerRef} className="h-screen bg-slate-50 dark:bg-[#0B1121] flex flex-col overflow-hidden">
+    <div ref={containerRef} className="h-screen bg-slate-50 dark:bg-[#0B1121] flex flex-col overflow-hidden select-none">
+      {startNotice}
       {/* Header */}
       <header className="bg-white dark:bg-slate-900/95 border-b border-slate-200 dark:border-slate-700/50 px-4 sm:px-6 py-3 shrink-0">
         <div className="max-w-7xl mx-auto flex items-center justify-between gap-4">
@@ -305,7 +367,7 @@ export default function LiveAssessment() {
               {autoSaveStatus === 'saving' && <Loader2 className="w-3 h-3 text-amber-500 animate-spin" />}
               {autoSaveStatus === 'saved' && <CheckCircle className="w-3 h-3 text-[#06b6a8]" />}
               <span className={`${autoSaveStatus === 'saved' ? 'text-[#06b6a8]' : 'text-slate-400'}`}>
-                {autoSaveStatus === 'saving' ? 'Saving...' : autoSaveStatus === 'saved' ? 'Saved' : 'Auto-save'}
+                {autoSaveStatus === 'saving' ? 'Saving...' : autoSaveStatus === 'saved' ? 'All answers saved' : autoSaveStatus === 'error' ? 'Not saved: check connection' : 'Answers save automatically'}
               </span>
             </div>
 

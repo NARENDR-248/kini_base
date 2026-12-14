@@ -7,9 +7,10 @@ export default function OrganizationLogin() {
       forcedRole="org-admin"
       title="Organization Login"
       subtitle="Sign in to continue your organization journey"
-      showFooter={false}
       redirectPath={ROUTES.ORG_ADMIN.DASHBOARD}
       useOrganizationLoginEndpoint
+      registerTo={ROUTES.AUTH.REGISTER_INSTITUTE}
+      registerLabel="Register your institute"
     />
   );
 }

@@ -21,7 +21,8 @@ export const clearPasswordRecoverySession = () => {
 };
 
 export const PASSWORD_RULES = [
-  { label: "8+ characters", test: (value) => value.length >= 8 },
+  // Platform owner accounts: 12+ characters (enforced by the backend too).
+  { label: "12+ characters", test: (value) => value.length >= 12 },
   { label: "Uppercase letter", test: (value) => /[A-Z]/.test(value) },
   { label: "Lowercase letter", test: (value) => /[a-z]/.test(value) },
   { label: "Number", test: (value) => /\d/.test(value) },

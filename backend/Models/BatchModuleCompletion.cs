@@ -29,5 +29,14 @@ namespace TalentSphereAPI.Models
 
         public DateTime UpdatedAtUtc { get; set; }
             = DateTime.UtcNow;
+
+        // Pending | InProgress | Completed (IsCompleted is kept in step for existing readers).
+        [MaxLength(20)]
+        public string Status { get; set; } = "Pending";
+
+        public int? SyllabusVersionId { get; set; }
+
+        // Optimistic concurrency: two reports completing the same module cannot both win.
+        public int ConcurrencyVersion { get; set; }
     }
 }
